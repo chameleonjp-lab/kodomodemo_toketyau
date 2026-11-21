@@ -1,0 +1,1556 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="format-detection" content="telephone=no">
+  <meta name="theme-color" content="#fff7d6">
+  <title>子供デモ解けちゃう</title>
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="子供デモ解けちゃう">
+  <meta property="og:description" content="計算の答えを、数字カードで入力する早押しミニゲーム。">
+  <meta property="og:url" content="https://chameleonjp-lab.github.io/kodomodemo_toketyau/">
+  <meta property="og:image" content="https://chameleonjp-lab.github.io/kodomodemo_toketyau/social-card-v1.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="子供デモ解けちゃう：黄色と白の画面で足し算に数字カードで答える">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="子供デモ解けちゃう">
+  <meta name="twitter:description" content="計算の答えを、数字カードで入力する早押しミニゲーム。">
+  <meta name="twitter:image" content="https://chameleonjp-lab.github.io/kodomodemo_toketyau/social-card-v1.jpg">
+  <meta name="twitter:image:alt" content="子供デモ解けちゃう：黄色と白の画面で足し算に数字カードで答える">
+  <link rel="canonical" href="https://chameleonjp-lab.github.io/kodomodemo_toketyau/">
+  <!-- latest: kodomo_demo_tokechau_v1_2_start_fixed / updated 2026-06-10 / Codeberg Pages single-file build -->
+  <style>
+    :root {
+      --bg: #fff7d6;
+      --bg-soft: #fffbeb;
+      --card: #ffffff;
+      --ink: #1f2937;
+      --muted: #6b7280;
+      --line: rgba(31, 41, 55, 0.13);
+      --primary: #f59e0b;
+      --primary-dark: #b45309;
+      --accent: #2563eb;
+      --danger: #dc2626;
+      --ok: #15803d;
+      --shadow: 0 16px 38px rgba(120, 53, 15, 0.16);
+      --radius-lg: 24px;
+      --radius-md: 18px;
+      --radius-sm: 14px;
+      --tap: 52px;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html,
+    body {
+      width: 100%;
+      min-height: 100%;
+      margin: 0;
+      overflow-x: hidden;
+      background:
+        radial-gradient(circle at top left, rgba(251, 191, 36, 0.35), transparent 34%),
+        radial-gradient(circle at bottom right, rgba(37, 99, 235, 0.12), transparent 34%),
+        var(--bg);
+      color: var(--ink);
+      touch-action: manipulation;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+
+    body {
+      min-height: 100dvh;
+      display: flex;
+      justify-content: center;
+      padding: max(14px, env(safe-area-inset-top)) 14px max(18px, env(safe-area-inset-bottom));
+    }
+
+    body.game-mode {
+      overscroll-behavior: none;
+    }
+
+    button,
+    input {
+      font: inherit;
+    }
+
+    button {
+      min-height: var(--tap);
+      border: 0;
+      border-radius: 999px;
+      padding: 13px 18px;
+      font-weight: 800;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    a {
+      color: inherit;
+      touch-action: manipulation;
+      -webkit-user-select: auto;
+      user-select: auto;
+    }
+
+    .app {
+      width: min(100%, 460px);
+      min-height: calc(100dvh - 32px);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    .screen {
+      display: none;
+      width: 100%;
+    }
+
+    .screen.active {
+      display: block;
+    }
+
+    .card {
+      width: 100%;
+      border-radius: var(--radius-lg);
+      background: rgba(255, 255, 255, 0.92);
+      border: 1px solid var(--line);
+      box-shadow: var(--shadow);
+      padding: 22px;
+    }
+
+    .title {
+      margin: 0;
+      font-size: clamp(2rem, 12vw, 3.45rem);
+      line-height: 0.98;
+      letter-spacing: -0.08em;
+      font-weight: 950;
+    }
+
+    .title small {
+      display: block;
+      margin-top: 10px;
+      font-size: 0.36em;
+      letter-spacing: 0;
+      color: var(--primary-dark);
+    }
+
+    .lead {
+      margin: 18px 0 0;
+      line-height: 1.8;
+      color: var(--muted);
+      font-weight: 650;
+    }
+
+    .notice {
+      margin-top: 16px;
+      border-radius: var(--radius-md);
+      background: #fff7ed;
+      border: 1px solid rgba(245, 158, 11, 0.28);
+      padding: 12px 14px;
+      color: #7c2d12;
+      font-size: 0.9rem;
+      line-height: 1.65;
+    }
+
+    .best-box,
+    .name-box,
+    .result-summary,
+    .rank-box {
+      margin-top: 16px;
+      border-radius: var(--radius-md);
+      background: var(--bg-soft);
+      border: 1px solid var(--line);
+      padding: 14px;
+    }
+
+    .best-label,
+    .mini-label {
+      display: block;
+      font-size: 0.78rem;
+      color: var(--muted);
+      font-weight: 800;
+      margin-bottom: 6px;
+    }
+
+    .best-score {
+      font-size: 1.35rem;
+      font-weight: 950;
+    }
+
+    .name-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .name-row input,
+    .rank-box input {
+      width: 100%;
+      min-height: 48px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      padding: 0 16px;
+      background: #fff;
+      color: var(--ink);
+      outline: none;
+      -webkit-user-select: auto;
+      user-select: auto;
+    }
+
+    .button-stack {
+      display: grid;
+      gap: 10px;
+      margin-top: 18px;
+    }
+
+    .btn-primary {
+      background: linear-gradient(180deg, #fbbf24, #f59e0b);
+      color: #451a03;
+      box-shadow: 0 10px 22px rgba(245, 158, 11, 0.28);
+    }
+
+    .btn-secondary {
+      background: #1f2937;
+      color: #fff;
+    }
+
+    .btn-ghost {
+      background: #fff;
+      color: var(--ink);
+      border: 1px solid var(--line);
+    }
+
+    .btn-danger {
+      background: #fee2e2;
+      color: #991b1b;
+      border: 1px solid rgba(220, 38, 38, 0.2);
+    }
+
+    .topbar {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: start;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .hud {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .hud-pill {
+      border-radius: 999px;
+      background: #fff;
+      border: 1px solid var(--line);
+      padding: 8px 11px;
+      font-size: 0.9rem;
+      font-weight: 850;
+      box-shadow: 0 8px 18px rgba(120, 53, 15, 0.08);
+    }
+
+    .retire-button {
+      min-height: 48px;
+      padding: 11px 14px;
+      font-size: 0.88rem;
+      background: #fff;
+      color: var(--danger);
+      border: 1px solid rgba(220, 38, 38, 0.24);
+    }
+
+    .game-panel {
+      border-radius: var(--radius-lg);
+      background: rgba(255, 255, 255, 0.93);
+      border: 1px solid var(--line);
+      box-shadow: var(--shadow);
+      padding: 16px;
+    }
+
+    .timer-area {
+      margin-bottom: 14px;
+    }
+
+    .timer-line {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 8px;
+      font-weight: 900;
+    }
+
+    .timer-text {
+      color: var(--primary-dark);
+    }
+
+    .penalty-text {
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .timer-track {
+      width: 100%;
+      height: 12px;
+      overflow: hidden;
+      border-radius: 999px;
+      background: rgba(31, 41, 55, 0.1);
+    }
+
+    .timer-fill {
+      width: 100%;
+      height: 100%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, #22c55e, #f59e0b, #ef4444);
+      transform-origin: left center;
+      transition: transform 120ms linear;
+    }
+
+    .question-card {
+      display: grid;
+      gap: 12px;
+      place-items: center;
+      border-radius: var(--radius-lg);
+      background: #111827;
+      color: #fff;
+      padding: 20px 14px;
+      min-height: 190px;
+    }
+
+    .question-label {
+      color: rgba(255, 255, 255, 0.72);
+      font-weight: 800;
+      font-size: 0.9rem;
+    }
+
+    .equation {
+      font-size: clamp(2.15rem, 12vw, 4rem);
+      line-height: 1.05;
+      font-weight: 950;
+      letter-spacing: -0.04em;
+      text-align: center;
+      overflow-wrap: anywhere;
+    }
+
+    .input-box {
+      min-width: 150px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      padding: 10px 16px;
+      text-align: center;
+      font-size: 1.55rem;
+      font-weight: 950;
+      letter-spacing: 0.08em;
+    }
+
+    .input-box .placeholder {
+      color: rgba(255, 255, 255, 0.45);
+      letter-spacing: 0;
+    }
+
+    .feedback {
+      min-height: 28px;
+      margin-top: 12px;
+      text-align: center;
+      font-weight: 950;
+      color: var(--muted);
+    }
+
+    .feedback.ok {
+      color: var(--ok);
+    }
+
+    .feedback.bad {
+      color: var(--danger);
+    }
+
+    .keypad-wrap {
+      margin-top: 14px;
+    }
+
+    .keypad {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 9px;
+    }
+
+    .digit-button {
+      min-height: 58px;
+      border-radius: 18px;
+      padding: 0;
+      background: #fff;
+      color: var(--ink);
+      border: 1px solid var(--line);
+      box-shadow: 0 8px 14px rgba(120, 53, 15, 0.1);
+      font-size: 1.65rem;
+      font-weight: 950;
+    }
+
+    .digit-button:active,
+    .control-button:active,
+    .btn-primary:active,
+    .btn-secondary:active,
+    .btn-ghost:active,
+    .btn-danger:active {
+      transform: translateY(1px) scale(0.99);
+    }
+
+    .control-row {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 9px;
+      margin-top: 10px;
+    }
+
+    .control-button {
+      background: #e0f2fe;
+      color: #075985;
+      border: 1px solid rgba(2, 132, 199, 0.22);
+    }
+
+    .result-title {
+      margin: 0;
+      font-size: 2rem;
+      line-height: 1.1;
+      font-weight: 950;
+    }
+
+    .final-score {
+      margin: 12px 0 0;
+      font-size: clamp(2.2rem, 13vw, 3.8rem);
+      line-height: 1;
+      font-weight: 950;
+      color: var(--primary-dark);
+      letter-spacing: -0.05em;
+    }
+
+    .result-grid {
+      display: grid;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .result-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      border-bottom: 1px dashed rgba(31, 41, 55, 0.12);
+      padding: 8px 0;
+      font-weight: 800;
+    }
+
+    .result-row span:first-child {
+      color: var(--muted);
+    }
+
+    .taunt-box {
+      margin-top: 12px;
+      border-radius: var(--radius-sm);
+      border: 1px dashed rgba(180, 83, 9, 0.32);
+      background: rgba(255, 247, 214, 0.68);
+      padding: 12px;
+    }
+
+    .taunt-text {
+      font-size: clamp(1.05rem, 4.4vw, 1.28rem);
+      font-weight: 950;
+      color: var(--primary-dark);
+      line-height: 1.45;
+    }
+
+    .rank-actions {
+      display: grid;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .rank-note,
+    .small-note {
+      margin: 8px 0 0;
+      color: var(--muted);
+      font-size: 0.86rem;
+      line-height: 1.55;
+      font-weight: 650;
+    }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: max(18px, env(safe-area-inset-bottom));
+      transform: translateX(-50%) translateY(24px);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 20;
+      width: min(calc(100% - 28px), 420px);
+      border-radius: 999px;
+      background: rgba(17, 24, 39, 0.94);
+      color: #fff;
+      padding: 12px 18px;
+      text-align: center;
+      font-weight: 850;
+      transition: opacity 160ms ease, transform 160ms ease;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .countdown {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      display: none;
+      place-items: center;
+      background: rgba(255, 247, 214, 0.88);
+      backdrop-filter: blur(10px);
+    }
+
+    .countdown.show {
+      display: grid;
+    }
+
+    .countdown-number {
+      width: min(72vw, 260px);
+      aspect-ratio: 1;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      background: #111827;
+      color: #fff;
+      box-shadow: var(--shadow);
+      font-size: clamp(4rem, 28vw, 8rem);
+      font-weight: 950;
+      letter-spacing: -0.08em;
+      line-height: 1;
+      white-space: nowrap;
+    }
+
+    .countdown-number.is-start {
+      width: min(76vw, 300px);
+      font-size: clamp(2.15rem, 11.5vw, 3.6rem);
+      letter-spacing: -0.05em;
+      transform: rotate(-3deg);
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    @media (max-width: 430px) {
+      body {
+        padding-left: 10px;
+        padding-right: 10px;
+      }
+
+      .card,
+      .game-panel {
+        padding: 15px;
+      }
+
+      .lead {
+        font-size: 0.94rem;
+      }
+
+      .digit-button {
+        min-height: 54px;
+        border-radius: 16px;
+        font-size: 1.5rem;
+      }
+
+      .keypad {
+        gap: 7px;
+      }
+
+      .question-card {
+        min-height: 176px;
+        padding: 18px 10px;
+      }
+
+      .hud-pill {
+        font-size: 0.82rem;
+        padding: 7px 9px;
+      }
+    }
+
+    @media (max-width: 360px) {
+      .title {
+        font-size: 2rem;
+      }
+
+      .digit-button {
+        min-height: 50px;
+        font-size: 1.38rem;
+      }
+
+      .equation {
+        font-size: 2.08rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app" aria-live="polite">
+    <section id="homeScreen" class="screen active">
+      <div class="card">
+        <h1 class="title">子供デモ<br>解けちゃう<small>数字カードで答えろ</small></h1>
+        <p class="lead">計算の答えを、数字カードで入力するゲームです。答えの桁数ぶんカードを選ぶと、自動で回答します。早く正しく答えるほど高得点です。</p>
+
+        <div class="best-box">
+          <span class="best-label">ベストスコア</span>
+          <div id="bestScoreText" class="best-score">まだありません</div>
+        </div>
+
+        <div class="name-box">
+          <label class="mini-label" for="homeNameInput">ランキング名</label>
+          <div class="name-row">
+            <input id="homeNameInput" type="text" maxlength="12" autocomplete="nickname" placeholder="12文字まで">
+          </div>
+          <p class="small-note">ランキング送信に使います。ゲーム開始前に1〜12文字で登録します。</p>
+        </div>
+
+        <div class="notice">ベストスコアはこのブラウザ内に保存されます。保存データを消すと、記録が消える場合があります。別の端末や別のブラウザでは、同じスコアは表示されません。</div>
+
+        <div class="button-stack">
+          <button id="startButton" class="btn-primary" type="button">ゲームスタート</button>
+          <button id="rulesButton" class="btn-ghost" type="button">ルール説明</button>
+          <button id="shareGameButton" class="btn-secondary" type="button">ゲームをシェア</button>
+          <button id="labButtonHome" class="btn-ghost" type="button">カメレオンJPの実験場へ</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="gameScreen" class="screen">
+      <div class="topbar">
+        <div class="hud" aria-label="ゲーム情報">
+          <div id="questionCountText" class="hud-pill">1 / 10問</div>
+          <div id="scoreText" class="hud-pill">スコア：0pt</div>
+        </div>
+        <button id="retireButton" class="retire-button" type="button">リタイア</button>
+      </div>
+
+      <div class="game-panel">
+        <div class="timer-area">
+          <div class="timer-line">
+            <div id="timerText" class="timer-text">残り：10.0秒</div>
+            <div id="currentPenaltyText" class="penalty-text">時間減点：0pt</div>
+          </div>
+          <div class="timer-track" aria-hidden="true"><div id="timerFill" class="timer-fill"></div></div>
+        </div>
+
+        <div class="question-card">
+          <div class="question-label">この答えを入力</div>
+          <div id="equationText" class="equation">0 + 0</div>
+          <div id="answerInputText" class="input-box"><span class="placeholder">入力中：_</span></div>
+        </div>
+
+        <div id="feedbackText" class="feedback"></div>
+
+        <div class="keypad-wrap">
+          <div id="keypad" class="keypad" aria-label="数字カード"></div>
+          <div class="control-row">
+            <button id="backspaceButton" class="control-button" type="button">1つ消す</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="resultScreen" class="screen">
+      <div class="card">
+        <h2 id="resultTitle" class="result-title">結果：クリア</h2>
+        <div id="finalScoreText" class="final-score">0pt</div>
+        <p id="bestNoticeText" class="lead"></p>
+
+        <div class="result-summary">
+          <div class="result-grid">
+            <div class="result-row"><span>正解数</span><strong id="correctCountResult">0問</strong></div>
+            <div class="result-row"><span>誤回答回数</span><strong id="wrongCountResult">0回</strong></div>
+            <div class="result-row"><span>時間切れ</span><strong id="timeoutCountResult">0問</strong></div>
+            <div class="result-row"><span>時間減点合計</span><strong id="penaltyTotalResult">0pt</strong></div>
+            <div class="result-row" id="reachedRow"><span>到達問題</span><strong id="reachedQuestionResult">0 / 10問</strong></div>
+          </div>
+          <div id="failureMessageBox" class="taunt-box hidden" aria-live="polite">
+            <span class="mini-label">ひとこと</span>
+            <div id="failureMessageText" class="taunt-text"></div>
+          </div>
+        </div>
+
+        <div id="rankingBox" class="rank-box">
+          <span class="mini-label">ランキング送信</span>
+          <input id="resultNameInput" type="text" maxlength="12" autocomplete="nickname" placeholder="名前を入力">
+          <div class="rank-actions">
+            <button id="submitScoreButton" class="btn-primary hidden" type="button">スコアを再送信</button>
+          </div>
+          <p id="rankingStatusText" class="rank-note">通常クリア時に自動送信します。失敗した場合は再送信できます。</p>
+        </div>
+
+        <div class="button-stack">
+          <button id="shareResultButton" class="btn-secondary" type="button">ゲーム結果をシェア</button>
+          <button id="retryButton" class="btn-primary" type="button">もう一度遊ぶ</button>
+          <button id="endButton" class="btn-ghost" type="button">ゲーム終了</button>
+          <button id="detailRankingButton" class="btn-ghost" type="button">詳細ランキングへ</button>
+          <button id="labButtonResult" class="btn-ghost" type="button">カメレオンJPの実験場へ</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status"></div>
+  <div id="countdown" class="countdown" aria-hidden="true"><div id="countdownNumber" class="countdown-number">3</div></div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const GAME_TITLE = "子供デモ解けちゃう";
+      const GAME_SLUG = "kodomo_demo_tokechau";
+      const GAME_URL = "https://chameleonjp-lab.github.io/kodomodemo_toketyau/";
+      const LAB_URL = "https://chameleonjp.codeberg.page/chameleonjp_lab/";
+      const RANKING_URL = `${LAB_URL}ranking.html?game=${GAME_SLUG}`;
+      const APP_VERSION = "kodomo_demo_tokechau_v1";
+      const TOTAL_QUESTIONS = 10;
+      const QUESTION_LIMIT_MS = 10000;
+      const TRANSITION_MS = 620;
+      const SUPABASE_URL = "https://mlpnjgezrnhdxsxolyzj.supabase.co";
+      const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_drzcy0v97knU6FgjqSgBHw_0A9XPdFM";
+
+      const FAILURE_MESSAGES = {
+        1: "簡単ナ計算ダヨ？",
+        2: "ナニが解ケナカッタ？",
+        3: "言葉ガ出ナイヨウ",
+        4: "クヤシイネェ",
+        5: "...大変ダネ",
+        6: "チャンと生活デキデル？",
+        7: "一周回ッテ国語ノ問題？",
+        8: "数字ハ見えエテル？",
+        9: "1、2、3、イッバイ！",
+        10: "ゲームノ不具合カナァ..."
+      };
+
+      const STORAGE_KEYS = {
+        bestScore: `${GAME_SLUG}:bestScore:v1`,
+        hasRetired: `${GAME_SLUG}:hasRetired:v1`,
+        displayName: `${GAME_SLUG}:displayName:v1`
+      };
+
+      const screens = {
+        home: document.getElementById("homeScreen"),
+        game: document.getElementById("gameScreen"),
+        result: document.getElementById("resultScreen")
+      };
+
+      const el = {
+        bestScoreText: document.getElementById("bestScoreText"),
+        homeNameInput: document.getElementById("homeNameInput"),
+        startButton: document.getElementById("startButton"),
+        rulesButton: document.getElementById("rulesButton"),
+        shareGameButton: document.getElementById("shareGameButton"),
+        labButtonHome: document.getElementById("labButtonHome"),
+        questionCountText: document.getElementById("questionCountText"),
+        scoreText: document.getElementById("scoreText"),
+        retireButton: document.getElementById("retireButton"),
+        timerText: document.getElementById("timerText"),
+        currentPenaltyText: document.getElementById("currentPenaltyText"),
+        timerFill: document.getElementById("timerFill"),
+        equationText: document.getElementById("equationText"),
+        answerInputText: document.getElementById("answerInputText"),
+        feedbackText: document.getElementById("feedbackText"),
+        keypad: document.getElementById("keypad"),
+        backspaceButton: document.getElementById("backspaceButton"),
+        resultTitle: document.getElementById("resultTitle"),
+        finalScoreText: document.getElementById("finalScoreText"),
+        bestNoticeText: document.getElementById("bestNoticeText"),
+        correctCountResult: document.getElementById("correctCountResult"),
+        wrongCountResult: document.getElementById("wrongCountResult"),
+        timeoutCountResult: document.getElementById("timeoutCountResult"),
+        penaltyTotalResult: document.getElementById("penaltyTotalResult"),
+        reachedRow: document.getElementById("reachedRow"),
+        reachedQuestionResult: document.getElementById("reachedQuestionResult"),
+        failureMessageBox: document.getElementById("failureMessageBox"),
+        failureMessageText: document.getElementById("failureMessageText"),
+        rankingBox: document.getElementById("rankingBox"),
+        resultNameInput: document.getElementById("resultNameInput"),
+        submitScoreButton: document.getElementById("submitScoreButton"),
+        rankingStatusText: document.getElementById("rankingStatusText"),
+        shareResultButton: document.getElementById("shareResultButton"),
+        retryButton: document.getElementById("retryButton"),
+        endButton: document.getElementById("endButton"),
+        labButtonResult: document.getElementById("labButtonResult"),
+        detailRankingButton: document.getElementById("detailRankingButton"),
+        toast: document.getElementById("toast"),
+        countdown: document.getElementById("countdown"),
+        countdownNumber: document.getElementById("countdownNumber")
+      };
+
+      let state = createInitialState();
+      let timerId = null;
+      let toastId = null;
+      let inputLocked = false;
+      let lastResult = null;
+      let scheduledTimeoutIds = new Set();
+      let scoreSubmitInProgress = false;
+      let scoreSubmitted = false;
+      let scoreSubmitToken = 0;
+
+      function invalidateScoreSubmit() {
+        scoreSubmitToken += 1;
+        scoreSubmitInProgress = false;
+      }
+
+      function createInitialState() {
+        return {
+          questionIndex: 0,
+          score: 0,
+          correctCount: 0,
+          wrongCount: 0,
+          timeoutCount: 0,
+          timePenaltyTotal: 0,
+          currentQuestion: null,
+          currentInput: "",
+          currentDigits: [],
+          questionStartedAt: 0,
+          retired: false,
+          finished: false,
+          hasQuestionStarted: false
+        };
+      }
+
+      function showScreen(name) {
+        Object.values(screens).forEach((screen) => screen.classList.remove("active"));
+        screens[name].classList.add("active");
+        document.body.classList.toggle("game-mode", name === "game");
+      }
+
+      function safeTrimName(value) {
+        return String(value || "").trim().replace(/\s+/g, " ").slice(0, 12);
+      }
+
+      function saveDisplayName(value) {
+        const name = safeTrimName(value);
+        if (name) {
+          localStorage.setItem(STORAGE_KEYS.displayName, name);
+        }
+        return name;
+      }
+
+      function loadDisplayName() {
+        return safeTrimName(localStorage.getItem(STORAGE_KEYS.displayName) || "");
+      }
+
+      function loadBestScore() {
+        const raw = localStorage.getItem(STORAGE_KEYS.bestScore);
+        if (raw === null || raw === "") return null;
+        const value = Number(raw);
+        return Number.isFinite(value) ? value : null;
+      }
+
+      function hasRetiredRecord() {
+        return localStorage.getItem(STORAGE_KEYS.hasRetired) === "1";
+      }
+
+      function updateBestScoreDisplay() {
+        const best = loadBestScore();
+        if (best !== null) {
+          el.bestScoreText.textContent = `${best}pt`;
+          return;
+        }
+        if (hasRetiredRecord()) {
+          el.bestScoreText.textContent = "リタイア";
+          return;
+        }
+        el.bestScoreText.textContent = "まだありません";
+      }
+
+      function updateHud() {
+        const displayQuestion = Math.min(state.questionIndex + 1, TOTAL_QUESTIONS);
+        el.questionCountText.textContent = `${displayQuestion} / ${TOTAL_QUESTIONS}問`;
+        el.scoreText.textContent = `スコア：${state.score}pt`;
+      }
+
+      function randomInt(min, max) {
+        const low = Math.ceil(min);
+        const high = Math.floor(max);
+        return Math.floor(Math.random() * (high - low + 1)) + low;
+      }
+
+      function shuffleArray(source) {
+        const array = [...source];
+        for (let i = array.length - 1; i > 0; i -= 1) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [array[i], array[j]] = [array[j], array[i]];
+        }
+        return array;
+      }
+
+      function getAnswerRange(questionNumber) {
+        if (questionNumber <= 3) return { min: 0, max: 99 };
+        if (questionNumber <= 7) return { min: 10, max: 249 };
+        return { min: 50, max: 999 };
+      }
+
+      function generateQuestion(questionNumber) {
+        const range = getAnswerRange(questionNumber);
+        const operator = Math.random() < 0.55 ? "+" : "-";
+
+        if (operator === "+") {
+          const minAnswer = Math.max(2, range.min);
+          const answer = randomInt(minAnswer, range.max);
+          const left = randomInt(1, answer - 1);
+          const right = answer - left;
+          return {
+            left,
+            right,
+            operator,
+            answer,
+            expression: `${left} + ${right}`
+          };
+        }
+
+        const answer = randomInt(range.min, range.max);
+        const maxSubtrahend = Math.max(0, Math.min(999 - answer, questionNumber <= 3 ? 80 : questionNumber <= 7 ? 260 : 900));
+        const right = randomInt(0, maxSubtrahend);
+        const left = answer + right;
+        return {
+          left,
+          right,
+          operator,
+          answer,
+          expression: `${left} - ${right}`
+        };
+      }
+
+      function answerLength(question) {
+        return String(question.answer).length;
+      }
+
+      function timePenaltyForElapsed(elapsedSeconds) {
+        const capped = Math.min(Math.max(elapsedSeconds, 0), 10);
+        const floored = Math.floor(capped);
+        if (floored < 3) return 0;
+        return -Math.min(8, floored - 2) * 10;
+      }
+
+      function getElapsedSeconds() {
+        if (!state.questionStartedAt) return 0;
+        return (performance.now() - state.questionStartedAt) / 1000;
+      }
+
+      function getRemainingMs() {
+        if (!state.questionStartedAt) return QUESTION_LIMIT_MS;
+        return Math.max(0, QUESTION_LIMIT_MS - (performance.now() - state.questionStartedAt));
+      }
+
+      function renderTimer() {
+        const remainingMs = getRemainingMs();
+        const remainingSeconds = remainingMs / 1000;
+        const elapsedSeconds = getElapsedSeconds();
+        const penalty = timePenaltyForElapsed(elapsedSeconds);
+        const ratio = Math.max(0, Math.min(1, remainingMs / QUESTION_LIMIT_MS));
+        el.timerText.textContent = `残り：${remainingSeconds.toFixed(1)}秒`;
+        el.currentPenaltyText.textContent = `時間減点：${penalty}pt`;
+        el.timerFill.style.transform = `scaleX(${ratio})`;
+      }
+
+      function stopTimer() {
+        if (timerId !== null) {
+          clearInterval(timerId);
+          timerId = null;
+        }
+      }
+
+      function scheduleTask(callback, delay) {
+        const timeoutId = setTimeout(() => {
+          scheduledTimeoutIds.delete(timeoutId);
+          if (state.finished || state.retired) return;
+          callback();
+        }, delay);
+        scheduledTimeoutIds.add(timeoutId);
+        return timeoutId;
+      }
+
+      function clearScheduledTasks() {
+        scheduledTimeoutIds.forEach((timeoutId) => clearTimeout(timeoutId));
+        scheduledTimeoutIds.clear();
+        el.countdown.classList.remove("show");
+      }
+
+      function startTimer() {
+        stopTimer();
+        state.questionStartedAt = performance.now();
+        renderTimer();
+        timerId = setInterval(() => {
+          renderTimer();
+          if (getRemainingMs() <= 0) {
+            handleTimeout();
+          }
+        }, 100);
+      }
+
+      function renderInput() {
+        if (!state.currentInput) {
+          el.answerInputText.innerHTML = '<span class="placeholder">入力中：_</span>';
+          return;
+        }
+        el.answerInputText.textContent = `入力中：${state.currentInput}`;
+      }
+
+      function renderKeypad() {
+        el.keypad.innerHTML = "";
+        const digits = state.currentDigits && state.currentDigits.length
+          ? state.currentDigits
+          : ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
+        digits.forEach((digit) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "digit-button";
+          button.textContent = digit;
+          button.setAttribute("aria-label", `${digit}を入力`);
+          button.addEventListener("click", () => handleDigit(digit));
+          el.keypad.appendChild(button);
+        });
+      }
+
+      function clearFeedback() {
+        el.feedbackText.textContent = "";
+        el.feedbackText.className = "feedback";
+      }
+
+      function setFeedback(text, type) {
+        el.feedbackText.textContent = text;
+        el.feedbackText.className = `feedback ${type || ""}`.trim();
+      }
+
+      function setInputLocked(locked) {
+        inputLocked = locked;
+        [...el.keypad.querySelectorAll("button"), el.backspaceButton].forEach((button) => {
+          button.disabled = locked;
+        });
+      }
+
+      function startQuestion({ keepQuestion = false } = {}) {
+        if (state.finished || state.retired) return;
+        state.hasQuestionStarted = true;
+        if (!keepQuestion) {
+          const questionNumber = state.questionIndex + 1;
+          state.currentQuestion = generateQuestion(questionNumber);
+          state.currentDigits = shuffleArray(["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]);
+        }
+        if (!state.currentDigits || !state.currentDigits.length) {
+          state.currentDigits = shuffleArray(["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]);
+        }
+        state.currentInput = "";
+        clearFeedback();
+        setInputLocked(false);
+        updateHud();
+        el.equationText.textContent = state.currentQuestion.expression;
+        renderInput();
+        renderKeypad();
+        startTimer();
+      }
+
+      function startNewGame() {
+        if (document.activeElement && typeof document.activeElement.blur === "function") {
+          document.activeElement.blur();
+        }
+        invalidateScoreSubmit();
+        const name = saveDisplayName(el.homeNameInput.value);
+        if (!name) {
+          showToast("ランキング名を入力してください");
+          el.homeNameInput.focus();
+          return;
+        }
+        el.homeNameInput.value = name;
+        clearScheduledTasks();
+        stopTimer();
+        state = createInitialState();
+        lastResult = null;
+        invalidateScoreSubmit();
+        scoreSubmitted = false;
+        showScreen("game");
+        updateHud();
+        runCountdown(() => {
+          startQuestion({ keepQuestion: false });
+        });
+      }
+
+      function runCountdown(onDone) {
+        const steps = ["3", "2", "1"];
+        let index = 0;
+        el.countdownNumber.classList.remove("is-start");
+        el.countdownNumber.textContent = steps[index];
+        el.countdown.classList.add("show");
+        const tick = () => {
+          index += 1;
+          if (index < steps.length) {
+            el.countdownNumber.classList.remove("is-start");
+            el.countdownNumber.textContent = steps[index];
+            scheduleTask(tick, 1000);
+            return;
+          }
+          el.countdownNumber.classList.add("is-start");
+          el.countdownNumber.textContent = "スタート！";
+          scheduleTask(() => {
+            el.countdown.classList.remove("show");
+            el.countdownNumber.classList.remove("is-start");
+            onDone();
+          }, 350);
+        };
+        scheduleTask(tick, 1000);
+      }
+
+      function handleDigit(digit) {
+        if (inputLocked || state.finished || state.retired || !state.currentQuestion) return;
+        const neededLength = answerLength(state.currentQuestion);
+        if (state.currentInput.length >= neededLength) return;
+        state.currentInput += digit;
+        renderInput();
+        if (state.currentInput.length >= neededLength) {
+          submitCurrentAnswer();
+        }
+      }
+
+      function handleBackspace() {
+        if (inputLocked || state.finished || state.retired) return;
+        if (!state.currentInput) return;
+        state.currentInput = state.currentInput.slice(0, -1);
+        renderInput();
+      }
+
+      function applyScore(basePoint, elapsedSeconds) {
+        const penalty = timePenaltyForElapsed(elapsedSeconds);
+        const gained = basePoint + penalty;
+        state.score += gained;
+        state.timePenaltyTotal += penalty;
+        return { penalty, gained };
+      }
+
+      function submitCurrentAnswer() {
+        if (inputLocked || state.finished || state.retired) return;
+        stopTimer();
+        setInputLocked(true);
+
+        const elapsedSeconds = getElapsedSeconds();
+        const inputAnswer = Number(state.currentInput);
+        const isCorrect = inputAnswer === state.currentQuestion.answer;
+
+        if (isCorrect) {
+          const { penalty, gained } = applyScore(200, elapsedSeconds);
+          state.correctCount += 1;
+          updateHud();
+          setFeedback(`正解！ ${gained >= 0 ? "+" : ""}${gained}pt（時間減点 ${penalty}pt）`, "ok");
+          scheduleTask(() => {
+            state.questionIndex += 1;
+            if (state.questionIndex >= TOTAL_QUESTIONS) {
+              finishGame(false);
+            } else {
+              startQuestion({ keepQuestion: false });
+            }
+          }, TRANSITION_MS);
+          return;
+        }
+
+        const { penalty, gained } = applyScore(-50, elapsedSeconds);
+        state.wrongCount += 1;
+        state.currentInput = "";
+        updateHud();
+        renderInput();
+        setFeedback(`誤回答… ${gained}pt（もう一度）`, "bad");
+        scheduleTask(() => {
+          startQuestion({ keepQuestion: true });
+        }, TRANSITION_MS);
+      }
+
+      function handleTimeout() {
+        if (inputLocked || state.finished || state.retired) return;
+        stopTimer();
+        setInputLocked(true);
+        const { penalty, gained } = applyScore(-50, 10);
+        state.timeoutCount += 1;
+        state.currentInput = "";
+        updateHud();
+        renderInput();
+        setFeedback(`時間切れ… ${gained}pt（時間減点 ${penalty}pt）`, "bad");
+        scheduleTask(() => {
+          state.questionIndex += 1;
+          if (state.questionIndex >= TOTAL_QUESTIONS) {
+            finishGame(false);
+          } else {
+            startQuestion({ keepQuestion: false });
+          }
+        }, TRANSITION_MS);
+      }
+
+      function retireGame() {
+        if (state.finished || state.retired) return;
+        clearScheduledTasks();
+        stopTimer();
+        state.retired = true;
+        state.finished = true;
+        localStorage.setItem(STORAGE_KEYS.hasRetired, "1");
+        finishGame(true);
+      }
+
+      function finishGame(retired) {
+        clearScheduledTasks();
+        stopTimer();
+        setInputLocked(true);
+        invalidateScoreSubmit();
+        scoreSubmitted = false;
+        state.finished = true;
+        state.retired = Boolean(retired);
+        const result = buildResult(retired);
+        lastResult = result;
+        renderResult(result);
+        showScreen("result");
+        updateBestScoreDisplay();
+        if (!retired) {
+          void autoSubmitScore();
+        }
+      }
+
+      function buildResult(retired) {
+        const reached = retired ? (state.hasQuestionStarted ? Math.min(state.questionIndex + 1, TOTAL_QUESTIONS) : 0) : TOTAL_QUESTIONS;
+        return {
+          retired,
+          score: state.score,
+          correctCount: state.correctCount,
+          wrongCount: state.wrongCount,
+          timeoutCount: state.timeoutCount,
+          timePenaltyTotal: state.timePenaltyTotal,
+          reachedQuestion: reached,
+          totalQuestions: TOTAL_QUESTIONS
+        };
+      }
+
+      function totalFailedAttempts(result) {
+        return Math.max(0, Number(result.wrongCount || 0) + Number(result.timeoutCount || 0));
+      }
+
+      function getFailureMessage(failedAttempts) {
+        if (failedAttempts <= 0) return "";
+        if (failedAttempts >= 10) return FAILURE_MESSAGES[10];
+        return FAILURE_MESSAGES[failedAttempts] || "";
+      }
+
+      function renderFailureMessage(result) {
+        const message = getFailureMessage(totalFailedAttempts(result));
+        if (!message) {
+          el.failureMessageBox.classList.add("hidden");
+          el.failureMessageText.textContent = "";
+          return;
+        }
+        el.failureMessageText.textContent = message;
+        el.failureMessageBox.classList.remove("hidden");
+      }
+
+      function setSubmitScoreButton({ visible, label = "スコアを再送信", disabled = false } = {}) {
+        el.submitScoreButton.textContent = label;
+        el.submitScoreButton.disabled = Boolean(disabled);
+        el.submitScoreButton.classList.toggle("hidden", !visible);
+      }
+
+      function updateBestForClear(score) {
+        const currentBest = loadBestScore();
+        if (currentBest === null || score > currentBest) {
+          localStorage.setItem(STORAGE_KEYS.bestScore, String(score));
+          return currentBest === null ? "初回クリア記録です。" : "ベストスコア更新！";
+        }
+        return "ベスト更新はありません。";
+      }
+
+      function renderResult(result) {
+        if (result.retired) {
+          localStorage.setItem(STORAGE_KEYS.hasRetired, "1");
+          el.resultTitle.textContent = "結果：リタイア";
+          el.finalScoreText.textContent = "リタイア";
+          el.bestNoticeText.textContent = "リタイアはランキング送信・通常クリアのベストスコア対象外です。";
+          el.reachedRow.classList.remove("hidden");
+          el.rankingBox.classList.add("hidden");
+          el.resultNameInput.disabled = true;
+          setSubmitScoreButton({ visible: false });
+        } else {
+          const notice = updateBestForClear(result.score);
+          el.resultTitle.textContent = "結果：クリア";
+          el.finalScoreText.textContent = `${result.score}pt`;
+          el.bestNoticeText.textContent = notice;
+          el.reachedRow.classList.add("hidden");
+          el.rankingBox.classList.remove("hidden");
+          el.resultNameInput.disabled = false;
+          setSubmitScoreButton({ visible: false });
+          el.rankingStatusText.textContent = hasSupabaseConfig()
+            ? "通常クリアのため、ランキングへ自動送信します。"
+            : "Supabase設定が未完了のため、ランキング送信はできません。";
+        }
+
+        renderFailureMessage(result);
+        el.correctCountResult.textContent = `${result.correctCount}問`;
+        el.wrongCountResult.textContent = `${result.wrongCount}回`;
+        el.timeoutCountResult.textContent = `${result.timeoutCount}問`;
+        el.penaltyTotalResult.textContent = `${result.timePenaltyTotal}pt`;
+        el.reachedQuestionResult.textContent = `${result.reachedQuestion} / ${result.totalQuestions}問`;
+        const savedName = loadDisplayName();
+        el.resultNameInput.value = savedName;
+      }
+
+      function hasSupabaseConfig() {
+        if (!SUPABASE_URL) return false;
+        if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(SUPABASE_URL)) return false;
+        if (!SUPABASE_PUBLISHABLE_KEY || SUPABASE_PUBLISHABLE_KEY.length < 20) return false;
+        return true;
+      }
+
+      async function autoSubmitScore() {
+        if (!lastResult || lastResult.retired) return;
+        if (!hasSupabaseConfig()) {
+          el.rankingStatusText.textContent = "Supabase設定が未完了のため、ランキング送信はできません。";
+          setSubmitScoreButton({ visible: false });
+          return;
+        }
+        const name = loadDisplayName();
+        if (!name) {
+          el.rankingStatusText.textContent = "ランキング名が未登録です。名前を入力して送信してください。";
+          setSubmitScoreButton({ visible: true, label: "スコアを送信", disabled: false });
+          el.resultNameInput.focus();
+          return;
+        }
+        el.resultNameInput.value = name;
+        await sendScoreToRanking(name, { auto: true });
+      }
+
+      async function submitScore() {
+        const name = saveDisplayName(el.resultNameInput.value);
+        if (!name) {
+          showToast("名前を入力してください");
+          el.rankingStatusText.textContent = "名前を1〜12文字で入力してください。";
+          setSubmitScoreButton({ visible: true, label: "スコアを送信", disabled: false });
+          el.resultNameInput.focus();
+          return;
+        }
+        el.resultNameInput.value = name;
+        el.homeNameInput.value = name;
+        await sendScoreToRanking(name, { auto: false });
+      }
+
+      async function sendScoreToRanking(name, { auto = false } = {}) {
+        if (!lastResult || lastResult.retired) {
+          el.rankingBox.classList.add("hidden");
+          setSubmitScoreButton({ visible: false });
+          showToast("リタイア結果は送信できません");
+          return;
+        }
+        if (scoreSubmitInProgress) return;
+        if (scoreSubmitted) {
+          el.rankingStatusText.textContent = "ランキングへ送信済みです。";
+          showToast("送信済みです");
+          return;
+        }
+        if (!hasSupabaseConfig()) {
+          showToast("Supabase設定が未完了です");
+          el.rankingStatusText.textContent = "Supabase設定が未完了のため、ランキング送信はできません。";
+          setSubmitScoreButton({ visible: false });
+          return;
+        }
+
+        const resultForSubmit = lastResult;
+        const submitToken = ++scoreSubmitToken;
+        scoreSubmitInProgress = true;
+        setSubmitScoreButton({ visible: false });
+        el.rankingStatusText.textContent = auto ? "ランキングへ自動送信中です…" : "ランキングへ送信中です…";
+        try {
+          const response = await fetch(`${SUPABASE_URL}/rest/v1/rpc/submit_score`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Accept": "application/json",
+              "apikey": SUPABASE_PUBLISHABLE_KEY,
+              "Authorization": `Bearer ${SUPABASE_PUBLISHABLE_KEY}`
+            },
+            body: JSON.stringify({
+              p_display_name: name,
+              p_game_slug: GAME_SLUG,
+              p_score: resultForSubmit.score,
+              p_client_version: APP_VERSION
+            })
+          });
+          if (!response.ok) {
+            const text = await response.text().catch(() => "");
+            throw new Error(text || `HTTP ${response.status}`);
+          }
+
+          const payload = await response.json().catch(() => null);
+          if (submitToken !== scoreSubmitToken || lastResult !== resultForSubmit) return;
+
+          const row = Array.isArray(payload) ? payload[0] : payload;
+          if (row && Object.prototype.hasOwnProperty.call(row, "accepted") && row.accepted !== true) {
+            throw new Error("submit_score returned accepted=false");
+          }
+
+          scoreSubmitted = true;
+          el.rankingStatusText.textContent = "ランキングに送信しました。";
+          setSubmitScoreButton({ visible: false });
+          showToast("ランキングに送信しました");
+        } catch (error) {
+          if (submitToken !== scoreSubmitToken || lastResult !== resultForSubmit) return;
+          console.error(error);
+          el.rankingStatusText.textContent = "送信に失敗しました。名前と通信状況を確認して、再送信してください。";
+          setSubmitScoreButton({ visible: true, label: "スコアを再送信", disabled: false });
+          showToast("送信に失敗しました");
+        } finally {
+          if (submitToken === scoreSubmitToken && lastResult === resultForSubmit) {
+            scoreSubmitInProgress = false;
+          }
+        }
+      }
+
+      function getGameShareText() {
+        return `${GAME_TITLE}\n計算の答えを、数字カードで入力する早押しミニゲームです。\n${GAME_URL}`;
+      }
+
+      function getResultShareText() {
+        if (!lastResult) return getGameShareText();
+        const failureMessage = getFailureMessage(totalFailedAttempts(lastResult));
+        const failureLine = failureMessage ? `
+ひとこと：${failureMessage}` : "";
+        if (lastResult.retired) {
+          return `${GAME_TITLE} 結果
+結果：リタイア
+到達問題：${lastResult.reachedQuestion} / ${lastResult.totalQuestions}問
+その時点のスコア：${lastResult.score}pt${failureLine}
+${GAME_URL}`;
+        }
+        return `${GAME_TITLE} 結果
+結果：クリア
+最終スコア：${lastResult.score}pt
+正解数：${lastResult.correctCount}問
+誤回答回数：${lastResult.wrongCount}回
+時間切れ：${lastResult.timeoutCount}問
+時間減点合計：${lastResult.timePenaltyTotal}pt${failureLine}
+${GAME_URL}`;
+      }
+
+      async function shareText(text) {
+        await copyText(text);
+      }
+
+      async function copyText(text) {
+        try {
+          if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(text);
+          } else {
+            const textarea = document.createElement("textarea");
+            textarea.value = text;
+            textarea.setAttribute("readonly", "");
+            textarea.style.position = "fixed";
+            textarea.style.opacity = "0";
+            document.body.appendChild(textarea);
+            textarea.select();
+            document.execCommand("copy");
+            textarea.remove();
+          }
+          showToast("クリップボードにコピーしました");
+        } catch (error) {
+          console.error(error);
+          showToast("コピーできませんでした");
+        }
+      }
+
+      function showToast(message) {
+        if (toastId !== null) clearTimeout(toastId);
+        el.toast.textContent = message;
+        el.toast.classList.add("show");
+        toastId = setTimeout(() => {
+          el.toast.classList.remove("show");
+        }, 1000);
+      }
+
+      function showRules() {
+        const rules = [
+          "計算式の答えを、0〜9の数字カードで左から順に入力します。",
+          "答えの桁数ぶん入力すると、自動で回答します。",
+          "正解は200pt、誤回答と時間切れは-50ptです。",
+          "3秒目から1秒ごとに-10ptの時間減点が入ります。",
+          "誤回答しても同じ問題に再挑戦できますが、減点は残ります。",
+          "通常クリア時は、保存したランキング名でスコアを自動送信します。"
+        ].join("\n");
+        alert(rules);
+      }
+
+      function openLab() {
+        window.location.href = LAB_URL;
+      }
+
+      function openDetailRanking() {
+        window.location.href = RANKING_URL;
+      }
+
+      function goHome() {
+        clearScheduledTasks();
+        stopTimer();
+        state = createInitialState();
+        invalidateScoreSubmit();
+        scoreSubmitted = false;
+        setInputLocked(false);
+        updateBestScoreDisplay();
+        showScreen("home");
+      }
+
+      function setupEvents() {
+        el.startButton.addEventListener("click", startNewGame);
+        el.rulesButton.addEventListener("click", showRules);
+        el.shareGameButton.addEventListener("click", () => shareText(getGameShareText()));
+        el.labButtonHome.addEventListener("click", openLab);
+        el.retireButton.addEventListener("click", retireGame);
+        el.backspaceButton.addEventListener("click", handleBackspace);
+        el.shareResultButton.addEventListener("click", () => shareText(getResultShareText()));
+        el.retryButton.addEventListener("click", startNewGame);
+        el.endButton.addEventListener("click", goHome);
+        el.labButtonResult.addEventListener("click", openLab);
+        el.detailRankingButton.addEventListener("click", openDetailRanking);
+        el.submitScoreButton.addEventListener("click", submitScore);
+        el.homeNameInput.addEventListener("change", () => saveDisplayName(el.homeNameInput.value));
+        el.resultNameInput.addEventListener("change", () => saveDisplayName(el.resultNameInput.value));
+      }
+
+      function setupTouchGuards() {
+        document.addEventListener("gesturestart", (event) => event.preventDefault());
+        document.addEventListener("gesturechange", (event) => event.preventDefault());
+        document.addEventListener("gestureend", (event) => event.preventDefault());
+        document.addEventListener("touchmove", (event) => {
+          if (event.touches && event.touches.length > 1) {
+            event.preventDefault();
+            return;
+          }
+          if (document.body.classList.contains("game-mode") && !event.target.closest("input, textarea")) {
+            event.preventDefault();
+          }
+        }, { passive: false });
+        document.addEventListener("dblclick", (event) => event.preventDefault(), { passive: false });
+      }
+
+      function init() {
+        setupEvents();
+        setupTouchGuards();
+        const savedName = loadDisplayName();
+        el.homeNameInput.value = savedName;
+        el.resultNameInput.value = savedName;
+        updateBestScoreDisplay();
+        updateHud();
+        renderInput();
+      }
+
+      init();
+    })();
+  </script>
+</body>
+</html>
