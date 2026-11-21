@@ -613,11 +613,11 @@
         </div>
 
         <div class="name-box">
-          <label class="mini-label" for="homeNameInput">ランキング名</label>
+          <label class="mini-label" for="homeNameInput">ランキング名（任意）</label>
           <div class="name-row">
-            <input id="homeNameInput" type="text" maxlength="12" autocomplete="nickname" placeholder="12文字まで">
+            <input id="homeNameInput" type="text" maxlength="12" autocomplete="nickname" placeholder="12文字まで" aria-describedby="homeNameHelp">
           </div>
-          <p class="small-note">ランキング送信に使います。ゲーム開始前に1〜12文字で登録します。</p>
+          <p id="homeNameHelp" class="small-note">名前は空欄でも遊べます。名前を入れて始めた回だけランキングに送信します。</p>
         </div>
 
         <div class="notice">ベストスコアはこのブラウザ内に保存されます。保存データを消すと、記録が消える場合があります。別の端末や別のブラウザでは、同じスコアは表示されません。</div>
@@ -688,7 +688,7 @@
 
         <div id="rankingBox" class="rank-box">
           <span class="mini-label">ランキング送信</span>
-          <input id="resultNameInput" type="text" maxlength="12" autocomplete="nickname" placeholder="名前を入力">
+          <p id="resultNameText" class="rank-note"></p>
           <div class="rank-actions">
             <button id="submitScoreButton" class="btn-primary hidden" type="button">スコアを再送信</button>
           </div>
@@ -780,7 +780,7 @@
         failureMessageBox: document.getElementById("failureMessageBox"),
         failureMessageText: document.getElementById("failureMessageText"),
         rankingBox: document.getElementById("rankingBox"),
-        resultNameInput: document.getElementById("resultNameInput"),
+        resultNameText: document.getElementById("resultNameText"),
         submitScoreButton: document.getElementById("submitScoreButton"),
         rankingStatusText: document.getElementById("rankingStatusText"),
         shareResultButton: document.getElementById("shareResultButton"),
@@ -821,6 +821,7 @@
           currentDigits: [],
           questionStartedAt: 0,
           retired: false,
+          submitName: "",
           finished: false,
           hasQuestionStarted: false
         };
@@ -1065,15 +1066,11 @@
         }
         invalidateScoreSubmit();
         const name = saveDisplayName(el.homeNameInput.value);
-        if (!name) {
-          showToast("ランキング名を入力してください");
-          el.homeNameInput.focus();
-          return;
-        }
         el.homeNameInput.value = name;
         clearScheduledTasks();
         stopTimer();
         state = createInitialState();
+        state.submitName = name;
         lastResult = null;
         invalidateScoreSubmit();
         scoreSubmitted = false;
@@ -1223,6 +1220,7 @@
         const reached = retired ? (state.hasQuestionStarted ? Math.min(state.questionIndex + 1, TOTAL_QUESTIONS) : 0) : TOTAL_QUESTIONS;
         return {
           retired,
+          submitName: state.submitName,
           score: state.score,
           correctCount: state.correctCount,
           wrongCount: state.wrongCount,
@@ -1277,7 +1275,7 @@
           el.bestNoticeText.textContent = "リタイアはランキング送信・通常クリアのベストスコア対象外です。";
           el.reachedRow.classList.remove("hidden");
           el.rankingBox.classList.add("hidden");
-          el.resultNameInput.disabled = true;
+          el.resultNameText.textContent = "";
           setSubmitScoreButton({ visible: false });
         } else {
           const notice = updateBestForClear(result.score);
@@ -1286,11 +1284,13 @@
           el.bestNoticeText.textContent = notice;
           el.reachedRow.classList.add("hidden");
           el.rankingBox.classList.remove("hidden");
-          el.resultNameInput.disabled = false;
+          el.resultNameText.textContent = result.submitName;
           setSubmitScoreButton({ visible: false });
-          el.rankingStatusText.textContent = hasSupabaseConfig()
-            ? "通常クリアのため、ランキングへ自動送信します。"
-            : "Supabase設定が未完了のため、ランキング送信はできません。";
+          el.rankingStatusText.textContent = !result.submitName
+            ? "名前なしで遊んだため、スコアは送信されません。"
+            : hasSupabaseConfig()
+              ? "通常クリアのため、ランキングへ自動送信します。"
+              : "Supabase設定が未完了のため、ランキング送信はできません。";
         }
 
         renderFailureMessage(result);
@@ -1299,8 +1299,6 @@
         el.timeoutCountResult.textContent = `${result.timeoutCount}問`;
         el.penaltyTotalResult.textContent = `${result.timePenaltyTotal}pt`;
         el.reachedQuestionResult.textContent = `${result.reachedQuestion} / ${result.totalQuestions}問`;
-        const savedName = loadDisplayName();
-        el.resultNameInput.value = savedName;
       }
 
       function hasSupabaseConfig() {
@@ -1311,45 +1309,23 @@
       }
 
       async function autoSubmitScore() {
-        if (!lastResult || lastResult.retired) return;
-        if (!hasSupabaseConfig()) {
-          el.rankingStatusText.textContent = "Supabase設定が未完了のため、ランキング送信はできません。";
-          setSubmitScoreButton({ visible: false });
-          return;
-        }
-        const name = loadDisplayName();
-        if (!name) {
-          el.rankingStatusText.textContent = "ランキング名が未登録です。名前を入力して送信してください。";
-          setSubmitScoreButton({ visible: true, label: "スコアを送信", disabled: false });
-          el.resultNameInput.focus();
-          return;
-        }
-        el.resultNameInput.value = name;
-        await sendScoreToRanking(name, { auto: true });
+        if (!lastResult || lastResult.retired || !lastResult.submitName) return;
+        await sendScoreToRanking({ auto: true });
       }
 
       async function submitScore() {
-        const name = saveDisplayName(el.resultNameInput.value);
-        if (!name) {
-          showToast("名前を入力してください");
-          el.rankingStatusText.textContent = "名前を1〜12文字で入力してください。";
-          setSubmitScoreButton({ visible: true, label: "スコアを送信", disabled: false });
-          el.resultNameInput.focus();
-          return;
-        }
-        el.resultNameInput.value = name;
-        el.homeNameInput.value = name;
-        await sendScoreToRanking(name, { auto: false });
+        if (!lastResult || lastResult.retired || !lastResult.submitName) return;
+        await sendScoreToRanking({ auto: false });
       }
 
-      async function sendScoreToRanking(name, { auto = false } = {}) {
+      async function sendScoreToRanking({ auto = false } = {}) {
         if (!lastResult || lastResult.retired) {
           el.rankingBox.classList.add("hidden");
           setSubmitScoreButton({ visible: false });
           showToast("リタイア結果は送信できません");
           return;
         }
-        if (scoreSubmitInProgress) return;
+        if (!lastResult.submitName || scoreSubmitInProgress) return;
         if (scoreSubmitted) {
           el.rankingStatusText.textContent = "ランキングへ送信済みです。";
           showToast("送信済みです");
@@ -1377,7 +1353,7 @@
               "Authorization": `Bearer ${SUPABASE_PUBLISHABLE_KEY}`
             },
             body: JSON.stringify({
-              p_display_name: name,
+              p_display_name: resultForSubmit.submitName,
               p_game_slug: GAME_SLUG,
               p_score: resultForSubmit.score,
               p_client_version: APP_VERSION
@@ -1403,7 +1379,7 @@
         } catch (error) {
           if (submitToken !== scoreSubmitToken || lastResult !== resultForSubmit) return;
           console.error(error);
-          el.rankingStatusText.textContent = "送信に失敗しました。名前と通信状況を確認して、再送信してください。";
+          el.rankingStatusText.textContent = "送信に失敗しました。通信状況を確認して、同じ名前で再送信してください。";
           setSubmitScoreButton({ visible: true, label: "スコアを再送信", disabled: false });
           showToast("送信に失敗しました");
         } finally {
@@ -1519,7 +1495,6 @@ ${GAME_URL}`;
         el.detailRankingButton.addEventListener("click", openDetailRanking);
         el.submitScoreButton.addEventListener("click", submitScore);
         el.homeNameInput.addEventListener("change", () => saveDisplayName(el.homeNameInput.value));
-        el.resultNameInput.addEventListener("change", () => saveDisplayName(el.resultNameInput.value));
       }
 
       function setupTouchGuards() {
@@ -1543,7 +1518,6 @@ ${GAME_URL}`;
         setupTouchGuards();
         const savedName = loadDisplayName();
         el.homeNameInput.value = savedName;
-        el.resultNameInput.value = savedName;
         updateBestScoreDisplay();
         updateHud();
         renderInput();
