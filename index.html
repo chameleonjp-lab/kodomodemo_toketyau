@@ -79,7 +79,10 @@
       font: inherit;
     }
 
-    button {
+    .lab-ranking-link { display: grid; place-items: center; text-align: center; text-decoration: none; }
+
+    button,
+    .lab-ranking-link {
       min-height: var(--tap);
       border: 0;
       border-radius: 999px;
@@ -684,6 +687,7 @@
           <button id="startButton" class="btn-primary" type="button" data-text="start">ゲームスタート</button>
           <button id="rulesButton" class="btn-ghost" type="button" data-text="rules">ルール説明</button>
           <button id="shareGameButton" class="btn-secondary x-share-button" type="button" data-text="shareGame">Xでシェア</button>
+          <a id="homeRankingLink" class="btn-ghost lab-ranking-link" href="https://chameleonjp-lab.github.io/chameleonjp_lab/ranking.html?game=kodomo_demo_tokechau" target="_blank" rel="noopener noreferrer" data-text="rankingLink">ランキング</a>
           <button id="labButtonHome" class="btn-ghost" type="button" data-text="lab">カメレオンJPの実験場へ</button>
         </div>
       </div>
@@ -757,7 +761,7 @@
           <button id="shareResultButton" class="btn-secondary x-share-button" type="button" data-text="shareResult">Xでシェア</button>
           <button id="retryButton" class="btn-primary" type="button" data-text="retry">もう一度遊ぶ</button>
           <button id="endButton" class="btn-ghost" type="button" data-text="return">ゲーム終了</button>
-          <button id="detailRankingButton" class="btn-ghost" type="button" data-text="details">詳細ランキングへ</button>
+          <a id="detailRankingButton" class="btn-ghost lab-ranking-link" href="https://chameleonjp-lab.github.io/chameleonjp_lab/ranking.html?game=kodomo_demo_tokechau" target="_blank" rel="noopener noreferrer" data-text="rankingLink">ランキング</a>
           <button id="labButtonResult" class="btn-ghost" type="button" data-text="lab">カメレオンJPの実験場へ</button>
         </div>
       </div>
@@ -775,7 +779,6 @@
       const GAME_SLUG = "kodomo_demo_tokechau";
       const GAME_URL = "https://chameleonjp-lab.github.io/kodomodemo_toketyau/";
       const LAB_URL = "https://chameleonjp.codeberg.page/chameleonjp_lab/";
-      const RANKING_URL = `${LAB_URL}ranking.html?game=${GAME_SLUG}`;
       const APP_VERSION = "kodomo_demo_tokechau_v1";
       const TOTAL_QUESTIONS = 10;
       const QUESTION_LIMIT_MS = 10000;
@@ -834,7 +837,6 @@
         retryButton: document.getElementById("retryButton"),
         endButton: document.getElementById("endButton"),
         labButtonResult: document.getElementById("labButtonResult"),
-        detailRankingButton: document.getElementById("detailRankingButton"),
         toast: document.getElementById("toast"),
         countdown: document.getElementById("countdown"),
         countdownNumber: document.getElementById("countdownNumber")
@@ -846,7 +848,9 @@
       let locale = "ja";
       let clearSavedNameStatusKey = null;
 
+      const rankingLinkLabels = Object.freeze({"ja":"ランキング","en":"Ranking","es":"Clasificación","pt-BR":"Classificação","zh-Hans":"排行榜","fr":"Classement","de":"Rangliste","ko":"순위표","ru":"Таблица лидеров","it":"Classifica","zh-Hant":"排行榜","id":"Papan peringkat","tr":"Sıralama","vi":"Bảng xếp hạng","th":"อันดับ"});
       function t(key, ...values) {
+        if (key === "rankingLink") return rankingLinkLabels[locale];
         return localeText[locale][key].replace(/\{(\d+)\}/g, (placeholder, index) =>
           index < values.length ? String(values[index]) : placeholder);
       }
@@ -1605,10 +1609,6 @@
         window.location.href = LAB_URL;
       }
 
-      function openDetailRanking() {
-        window.location.href = RANKING_URL;
-      }
-
       function goHome() {
         clearScheduledTasks();
         stopTimer();
@@ -1636,7 +1636,6 @@
         el.retryButton.addEventListener("click", startNewGame);
         el.endButton.addEventListener("click", goHome);
         el.labButtonResult.addEventListener("click", openLab);
-        el.detailRankingButton.addEventListener("click", openDetailRanking);
         el.submitScoreButton.addEventListener("click", submitScore);
         el.homeNameInput.addEventListener("change", () => saveDisplayName(el.homeNameInput.value));
       }
