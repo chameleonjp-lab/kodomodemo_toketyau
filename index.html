@@ -637,6 +637,11 @@
       white-space: normal;
       overflow-wrap: anywhere;
     }
+
+    .result-ranks { margin-block: 14px; }
+    .result-ranks ol { list-style: none; margin: 8px 0; padding: 0; }
+    .result-ranks li { display: grid; grid-template-columns: minmax(2ch, max-content) minmax(0, 1fr) minmax(0, max-content); gap: 8px; padding-block: 6px; overflow-wrap: anywhere; }
+    .result-ranks button[hidden] { display: none; }
   </style>
 </head>
 <body>
@@ -748,6 +753,13 @@
           </div>
         </div>
 
+        <section class="result-ranks" aria-labelledby="resultRankingHeading">
+            <h3 id="resultRankingHeading">ベストランキング（上位30名）</h3>
+            <p id="resultRankingStatus" role="status"></p>
+            <ol id="resultRankingEntries" role="list"></ol>
+            <button id="retryResultRanking" class="btn-ghost" type="button" hidden>ランキングを再取得</button>
+          </section>
+
         <div id="rankingBox" class="rank-box">
           <span class="mini-label" data-text="submitTitle">ランキング送信</span>
           <p id="resultNameText" class="rank-note"></p>
@@ -830,6 +842,10 @@
         failureMessageBox: document.getElementById("failureMessageBox"),
         failureMessageText: document.getElementById("failureMessageText"),
         rankingBox: document.getElementById("rankingBox"),
+        resultRankingHeading: document.getElementById("resultRankingHeading"),
+        resultRankingStatus: document.getElementById("resultRankingStatus"),
+        resultRankingEntries: document.getElementById("resultRankingEntries"),
+        retryResultRanking: document.getElementById("retryResultRanking"),
         resultNameText: document.getElementById("resultNameText"),
         submitScoreButton: document.getElementById("submitScoreButton"),
         rankingStatusText: document.getElementById("rankingStatusText"),
@@ -1315,11 +1331,12 @@
         const result = buildResult(retired);
         lastResult = result;
         renderResult(result);
+        resetResultRanking();
         showScreen("result");
         updateBestScoreDisplay();
-        if (!retired) {
-          void autoSubmitScore();
-        }
+        const refresh = () => loadResultRanking(result);
+        if (!retired && result.submitName) void autoSubmitScore().then(refresh, refresh);
+        else void refresh();
       }
 
       function buildResult(retired) {
@@ -1413,6 +1430,63 @@
         return true;
       }
 
+      const TOP_RANKING_LIMIT = 30;
+      const resultRankingLabels = {"ja":["ベストランキング（上位30名）","ランキングを読み込み中…","記録がありません。","ランキングを取得できませんでした。","ランキングを再取得"],"en":["Best scores (top 30)","Loading rankings…","No records yet.","Could not load rankings.","Retry loading rankings"],"es":["Mejores puntuaciones (30 primeros)","Cargando clasificación…","Aún no hay registros.","No se pudo cargar la clasificación.","Volver a cargar la clasificación"],"pt-BR":["Melhores pontuações (30 primeiros)","Carregando ranking…","Ainda não há registros.","Não foi possível carregar o ranking.","Carregar ranking novamente"],"zh-Hans":["最佳成绩（前30名）","正在加载排行榜…","暂无记录。","无法加载排行榜。","重新加载排行榜"],"zh-Hant":["最佳成績（前30名）","正在載入排行榜…","暫無紀錄。","無法載入排行榜。","重新載入排行榜"],"fr":["Meilleurs scores (30 premiers)","Chargement du classement…","Aucun résultat pour l’instant.","Impossible de charger le classement.","Recharger le classement"],"de":["Bestleistungen (Top 30)","Rangliste wird geladen…","Noch keine Ergebnisse.","Rangliste konnte nicht geladen werden.","Rangliste erneut laden"],"ko":["최고 기록 (상위 30명)","순위표를 불러오는 중…","아직 기록이 없습니다.","순위표를 불러오지 못했습니다.","순위표 다시 불러오기"],"ru":["Лучшие результаты (топ-30)","Загрузка рейтинга…","Записей пока нет.","Не удалось загрузить рейтинг.","Загрузить рейтинг снова"],"it":["Migliori risultati (primi 30)","Caricamento della classifica…","Non ci sono ancora risultati.","Impossibile caricare la classifica.","Ricarica la classifica"],"id":["Skor terbaik (30 teratas)","Memuat papan peringkat…","Belum ada catatan.","Gagal memuat papan peringkat.","Muat ulang papan peringkat"],"tr":["En iyi skorlar (ilk 30)","Sıralama yükleniyor…","Henüz kayıt yok.","Sıralama yüklenemedi.","Sıralamayı yeniden yükle"],"vi":["Điểm cao nhất (30 người dẫn đầu)","Đang tải bảng xếp hạng…","Chưa có kết quả.","Không thể tải bảng xếp hạng.","Tải lại bảng xếp hạng"],"th":["คะแนนสูงสุด (30 อันดับแรก)","กำลังโหลดตารางอันดับ…","ยังไม่มีสถิติ","โหลดตารางอันดับไม่ได้","โหลดตารางอันดับอีกครั้ง"]};
+      let resultRankingToken = 0;
+  
+      function rankingLabel(index) {
+        return (resultRankingLabels[locale] ?? resultRankingLabels.ja)[index];
+      }
+  
+      function resetResultRanking() {
+        el.resultRankingHeading.textContent = rankingLabel(0);
+        el.resultRankingEntries.replaceChildren();
+        el.resultRankingStatus.textContent = rankingLabel(1);
+        el.retryResultRanking.textContent = rankingLabel(4);
+        el.retryResultRanking.hidden = true;
+      }
+  
+      async function loadResultRanking(result) {
+        if (!result || !(lastResult === result && screens.result.classList.contains("active"))) return;
+        const token = ++resultRankingToken;
+        const isCurrent = () => (lastResult === result && screens.result.classList.contains("active")) && resultRankingToken === token;
+        resetResultRanking();
+        try {
+          const slug = GAME_SLUG;
+          if (!slug || !hasSupabaseConfig()) throw new Error("Ranking unavailable");
+          const response = await fetch(`${SUPABASE_URL.replace(/\/$/, '')}/rest/v1/rpc/get_best_score_ranking`, {
+            method: "POST",
+            headers: {
+              apikey: SUPABASE_PUBLISHABLE_KEY,
+              Authorization: `Bearer ${SUPABASE_PUBLISHABLE_KEY}`,
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({ p_game_slug: slug, p_limit: TOP_RANKING_LIMIT })
+          });
+          if (!response.ok) throw new Error(`Ranking HTTP ${response.status}`);
+          const rows = await response.json();
+          if (!Array.isArray(rows)) throw new Error("Invalid ranking response");
+          if (!isCurrent()) return;
+          el.resultRankingStatus.textContent = rows.length ? "" : rankingLabel(2);
+          el.resultRankingEntries.replaceChildren(...rows.slice(0, TOP_RANKING_LIMIT).map(row => {
+            const entry = document.createElement("li");
+            const rank = document.createElement("span");
+            const name = document.createElement("span");
+            const score = document.createElement("span");
+            rank.textContent = row.rank_no == null ? "—" : String(row.rank_no);
+            name.textContent = row.display_name == null ? "—" : String(row.display_name);
+            score.textContent = row.best_score == null ? "—" : `${row.best_score}${t("unit")}`;
+            entry.append(rank, name, score);
+            return entry;
+          }));
+        } catch (error) {
+          if (!isCurrent()) return;
+          console.warn(error);
+          el.resultRankingStatus.textContent = rankingLabel(3);
+          el.retryResultRanking.hidden = false;
+        }
+      }
+
       async function autoSubmitScore() {
         if (!lastResult || lastResult.retired || !lastResult.submitName) return;
         await sendScoreToRanking({ auto: true });
@@ -1481,6 +1555,7 @@
           el.rankingStatusText.textContent = t("sent");
           setSubmitScoreButton({ visible: false });
           showToast(t("sent"));
+          if (!auto) void loadResultRanking(resultForSubmit);
         } catch (error) {
           if (submitToken !== scoreSubmitToken || lastResult !== resultForSubmit) return;
           console.error(error);
@@ -1633,6 +1708,7 @@
         el.retireButton.addEventListener("click", retireGame);
         el.backspaceButton.addEventListener("click", handleBackspace);
         el.shareResultButton.addEventListener("click", () => shareText(getResultShareText()));
+        el.retryResultRanking.addEventListener("click", () => void loadResultRanking(lastResult));
         el.retryButton.addEventListener("click", startNewGame);
         el.endButton.addEventListener("click", goHome);
         el.labButtonResult.addEventListener("click", openLab);
