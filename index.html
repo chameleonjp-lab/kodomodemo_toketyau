@@ -1568,6 +1568,10 @@
 
       function setupEvents() {
         document.getElementById("clearSavedNameButton").addEventListener("click", clearSavedName);
+        el.homeNameInput.addEventListener("input", () => {
+          clearSavedNameStatusKey = null;
+          document.getElementById("clearSavedNameStatus").textContent = "";
+        });
         el.startButton.addEventListener("click", startNewGame);
         el.rulesButton.addEventListener("click", showRules);
         el.shareGameButton.addEventListener("click", () => shareText(getGameShareText()));
