@@ -1183,6 +1183,8 @@
       }
 
       function startNewGame() {
+      void import(/* @vite-ignore */ "https://chameleonjp-lab.github.io/chameleonjp_lab/play-start.js").then(module => module.recordPlayStart("kodomo_demo_tokechau")).catch(() => {});
+
         if (document.activeElement && typeof document.activeElement.blur === "function") {
           document.activeElement.blur();
         }
