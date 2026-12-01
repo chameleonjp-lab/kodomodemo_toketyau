@@ -1463,11 +1463,14 @@
         const token = ++resultRankingToken;
         const isCurrent = () => (lastResult === result && screens.result.classList.contains("active")) && resultRankingToken === token;
         resetResultRanking();
+        const controller = typeof AbortController === "function" ? new AbortController() : null;
+        const timer = controller && typeof setTimeout === "function" ? setTimeout(() => controller.abort(), 8000) : null;
         try {
           const slug = GAME_SLUG;
           if (!slug || !hasSupabaseConfig()) throw new Error("Ranking unavailable");
           const response = await fetch(`${SUPABASE_URL.replace(/\/$/, '')}/rest/v1/rpc/get_best_score_ranking`, {
             method: "POST",
+            signal: controller?.signal,
             headers: {
               apikey: SUPABASE_PUBLISHABLE_KEY,
               Authorization: `Bearer ${SUPABASE_PUBLISHABLE_KEY}`,
@@ -1496,6 +1499,8 @@
           console.warn(error);
           el.resultRankingStatus.textContent = rankingLabel(3);
           el.retryResultRanking.hidden = false;
+        } finally {
+          if (timer !== null) clearTimeout(timer);
         }
       }
 
