@@ -865,7 +865,9 @@
       let clearSavedNameStatusKey = null;
 
       const rankingLinkLabels = Object.freeze({"ja":"ランキング","en":"Ranking","es":"Clasificación","pt-BR":"Classificação","zh-Hans":"排行榜","fr":"Classement","de":"Rangliste","ko":"순위표","ru":"Таблица лидеров","it":"Classifica","zh-Hant":"排行榜","id":"Papan peringkat","tr":"Sıralama","vi":"Bảng xếp hạng","th":"อันดับ"});
+      const submissionUnconfirmed = Object.freeze({"ja":"ランキング登録を確認できませんでした。同じ結果は再送しません。","en":"Leaderboard registration could not be confirmed. This result will not be sent again.","es":"No se pudo confirmar el registro en la clasificación. Este resultado no se volverá a enviar.","pt-BR":"Não foi possível confirmar o registro no ranking. Este resultado não será reenviado.","zh-Hans":"无法确认排行榜是否已登记。不会重新提交本次结果。","fr":"L’enregistrement au classement n’a pas pu être confirmé. Ce résultat ne sera pas renvoyé.","de":"Der Eintrag in die Rangliste konnte nicht bestätigt werden. Dieses Ergebnis wird nicht erneut gesendet.","ko":"순위표 등록을 확인하지 못했습니다. 이 결과는 다시 전송하지 않습니다.","ru":"Не удалось подтвердить запись в таблице лидеров. Этот результат не будет отправлен повторно.","it":"Non è stato possibile confermare la registrazione in classifica. Il risultato non verrà inviato di nuovo.","zh-Hant":"無法確認排行榜是否已登記。不會重新提交本次結果。","id":"Pencatatan di papan peringkat tidak dapat dikonfirmasi. Hasil ini tidak akan dikirim ulang.","tr":"Sıralama kaydı doğrulanamadı. Bu sonuç tekrar gönderilmeyecek.","vi":"Không thể xác nhận đã ghi vào bảng xếp hạng. Kết quả này sẽ không được gửi lại.","th":"ยืนยันการบันทึกในตารางอันดับไม่ได้ ระบบจะไม่ส่งผลนี้ซ้ำ"});
       function t(key, ...values) {
+        if (key === "submitUnconfirmed") return submissionUnconfirmed[locale] ?? submissionUnconfirmed.ja;
         if (key === "rankingLink") return rankingLinkLabels[locale];
         return localeText[locale][key].replace(/\{(\d+)\}/g, (placeholder, index) =>
           index < values.length ? String(values[index]) : placeholder);
@@ -1514,6 +1516,27 @@
         await sendScoreToRanking({ auto: false });
       }
 
+      function confirmedNormalScoreReceipt(data, displayName, score) {
+        if (!Array.isArray(data) || data.length !== 1) return null;
+        const row = data[0];
+        const fields = ["accepted", "result_normalized_name", "result_display_name", "result_first_score",
+          "result_best_score", "result_play_count", "is_first_play", "is_new_best"];
+        if (!row || typeof row !== "object" || Array.isArray(row) || Object.keys(row).length !== fields.length
+            || !fields.every(key => Object.hasOwn(row, key))) return null;
+        const name = displayName.replace(/^ +| +$/g, "");
+        const int4 = value => Number.isInteger(value) && value >= -2147483648 && value <= 2147483647;
+        const {result_first_score:first, result_best_score:best, result_play_count:count} = row;
+        if (row.accepted !== true || row.result_normalized_name !== name || row.result_display_name !== name
+            || !name || Array.from(name).length > 20 || !Number.isInteger(score) || Math.abs(score) > 100000000
+            || !int4(first) || !int4(best) || !int4(count) || count < 1 || best < score || best < first
+            || typeof row.is_first_play !== "boolean" || typeof row.is_new_best !== "boolean") return null;
+        if (row.is_first_play ? (count !== 1 || first !== score || best !== score || !row.is_new_best) : count < 2) return null;
+        if (row.is_new_best && best !== score) return null;
+        return row;
+      }
+
+      const unconfirmedScoreResults = new WeakSet();
+
       async function sendScoreToRanking({ auto = false } = {}) {
         if (!lastResult || lastResult.retired) {
           el.rankingBox.classList.add("hidden");
@@ -1521,7 +1544,7 @@
           showToast(t("badRetire"));
           return;
         }
-        if (!lastResult.submitName || scoreSubmitInProgress) return;
+        if (!lastResult.submitName || scoreSubmitInProgress || unconfirmedScoreResults.has(lastResult)) return;
         if (scoreSubmitted) {
           el.rankingStatusText.textContent = t("already");
           showToast(t("already"));
@@ -1563,9 +1586,18 @@
           const payload = await response.json().catch(() => null);
           if (submitToken !== scoreSubmitToken || lastResult !== resultForSubmit) return;
 
-          const row = Array.isArray(payload) ? payload[0] : payload;
-          if (row && Object.prototype.hasOwnProperty.call(row, "accepted") && row.accepted !== true) {
+          const row = Array.isArray(payload) ? (payload.length === 1 ? payload[0] : null) : payload;
+          if (row?.accepted === false) {
             throw new Error("submit_score returned accepted=false");
+          }
+
+          if (!confirmedNormalScoreReceipt(payload, resultForSubmit.submitName, resultForSubmit.score)) {
+            unconfirmedScoreResults.add(resultForSubmit);
+            el.rankingStatusText.textContent = t("submitUnconfirmed");
+            setSubmitScoreButton({ visible: false });
+            showToast(t("submitUnconfirmed"));
+            if (!auto) void loadResultRanking(resultForSubmit);
+            return;
           }
 
           scoreSubmitted = true;
