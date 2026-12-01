@@ -1347,9 +1347,12 @@
         resetResultRanking();
         showScreen("result");
         updateBestScoreDisplay();
-        const refresh = () => loadResultRanking(result);
-        if (!retired && result.submitName) void autoSubmitScore().then(refresh, refresh);
-        else void refresh();
+        void loadResultRanking(result);
+        if (!retired && result.submitName) {
+          void autoSubmitScore().then(confirmed => {
+            if (confirmed && lastResult === result) void loadResultRanking(result);
+          });
+        }
       }
 
       function buildResult(retired) {
@@ -1508,7 +1511,7 @@
 
       async function autoSubmitScore() {
         if (!lastResult || lastResult.retired || !lastResult.submitName) return;
-        await sendScoreToRanking({ auto: true });
+        return sendScoreToRanking({ auto: true });
       }
 
       async function submitScore() {
@@ -1605,6 +1608,7 @@
           setSubmitScoreButton({ visible: false });
           showToast(t("sent"));
           if (!auto) void loadResultRanking(resultForSubmit);
+          return true;
         } catch (error) {
           if (submitToken !== scoreSubmitToken || lastResult !== resultForSubmit) return;
           console.error(error);
