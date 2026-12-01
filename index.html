@@ -943,13 +943,14 @@
       function saveDisplayName(value) {
         const name = safeTrimName(value);
         if (name) {
-          localStorage.setItem(STORAGE_KEYS.displayName, name);
+          try { localStorage.setItem(STORAGE_KEYS.displayName, name); } catch {}
         }
         return name;
       }
 
       function loadDisplayName() {
-        return safeTrimName(localStorage.getItem(STORAGE_KEYS.displayName) || "");
+        try { return safeTrimName(localStorage.getItem(STORAGE_KEYS.displayName) || ""); }
+        catch { return ""; }
       }
 
       function clearSavedName() {
@@ -967,15 +968,21 @@
         el.homeNameInput.focus();
       }
 
-      function loadBestScore() {
-        const raw = localStorage.getItem(STORAGE_KEYS.bestScore);
-        if (raw === null || raw === "") return null;
-        const value = Number(raw);
-        return Number.isFinite(value) ? value : null;
+      function loadBestScore(forWrite = false) {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEYS.bestScore);
+          if (raw === null) return null;
+          if (raw === "" && !forWrite) return null;
+          const value = Number(raw);
+          if (Number.isFinite(value) && (!forWrite || raw.trim() !== "")) return value;
+        } catch {}
+        // Unknown or unreadable bytes are not an empty slot.
+        return forWrite ? undefined : null;
       }
 
       function hasRetiredRecord() {
-        return localStorage.getItem(STORAGE_KEYS.hasRetired) === "1";
+        try { return localStorage.getItem(STORAGE_KEYS.hasRetired) === "1"; }
+        catch { return false; }
       }
 
       function updateBestScoreDisplay() {
@@ -1318,7 +1325,6 @@
         stopTimer();
         state.retired = true;
         state.finished = true;
-        localStorage.setItem(STORAGE_KEYS.hasRetired, "1");
         finishGame(true);
       }
 
@@ -1330,6 +1336,9 @@
         scoreSubmitted = false;
         state.finished = true;
         state.retired = Boolean(retired);
+        if (retired) {
+          try { localStorage.setItem(STORAGE_KEYS.hasRetired, "1"); } catch {}
+        }
         const result = buildResult(retired);
         lastResult = result;
         renderResult(result);
@@ -1383,17 +1392,18 @@
       }
 
       function updateBestForClear(score) {
-        const currentBest = loadBestScore();
-        if (currentBest === null || score > currentBest) {
-          localStorage.setItem(STORAGE_KEYS.bestScore, String(score));
-          return currentBest === null ? t("firstClear") : t("bestSaved");
+        const currentBest = loadBestScore(true);
+        if (currentBest !== undefined && (currentBest === null || score > currentBest)) {
+          try {
+            localStorage.setItem(STORAGE_KEYS.bestScore, String(score));
+            return currentBest === null ? t("firstClear") : t("bestSaved");
+          } catch {}
         }
         return t("noBestUpdate");
       }
 
       function renderResult(result) {
         if (result.retired) {
-          localStorage.setItem(STORAGE_KEYS.hasRetired, "1");
           el.resultTitle.textContent = t("line", t("result"), t("retire"));
           el.finalScoreText.textContent = t("retire");
           el.bestNoticeText.textContent = t("retireInfo");
