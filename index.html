@@ -638,6 +638,7 @@
       overflow-wrap: anywhere;
     }
 
+    #saveResultImageLink[hidden] { display: none; }
     .result-ranks { margin-block: 14px; }
     .result-ranks ol { list-style: none; margin: 8px 0; padding: 0; }
     .result-ranks li { display: grid; grid-template-columns: minmax(2ch, max-content) minmax(0, 1fr) minmax(0, max-content); gap: 8px; padding-block: 6px; overflow-wrap: anywhere; }
@@ -771,6 +772,7 @@
 
         <div class="button-stack">
           <button id="shareResultButton" class="btn-secondary x-share-button" type="button" data-text="shareResult">Xでシェア</button>
+          <a id="saveResultImageLink" class="btn-ghost lab-ranking-link" download="kodomodemo-result.png" hidden></a>
           <button id="retryButton" class="btn-primary" type="button" data-text="retry">もう一度遊ぶ</button>
           <button id="endButton" class="btn-ghost" type="button" data-text="return">ゲーム終了</button>
           <a id="detailRankingButton" class="btn-ghost lab-ranking-link" href="https://chameleonjp-lab.github.io/chameleonjp_lab/ranking.html?game=kodomo_demo_tokechau" target="_blank" rel="noopener noreferrer" data-text="rankingLink">ランキング</a>
@@ -896,6 +898,13 @@
         updateBestScoreDisplay();
         updateHud();
         renderInput();
+        if (lastResult && screens.result.classList.contains("active")) {
+          el.resultTitle.textContent = t("line",t("result"),t(lastResult.retired ? "retire" : "clear"));
+          el.finalScoreText.textContent = lastResult.retired ? t("retire") : String(lastResult.score)+t("unit");
+          el.bestNoticeText.textContent = t(lastResult.bestNoticeKey);
+          renderResultMetrics(lastResult);
+          prepareResultImage();
+        }
       }
 
       let state = createInitialState();
@@ -1204,6 +1213,7 @@
         stopTimer();
         state = createInitialState();
         state.submitName = name;
+        clearResultImage();
         lastResult = null;
         invalidateScoreSubmit();
         scoreSubmitted = false;
@@ -1346,6 +1356,7 @@
         renderResult(result);
         resetResultRanking();
         showScreen("result");
+        prepareResultImage();
         updateBestScoreDisplay();
         void loadResultRanking(result);
         if (!retired && result.submitName) {
@@ -1401,26 +1412,27 @@
         if (currentBest !== undefined && (currentBest === null || score > currentBest)) {
           try {
             localStorage.setItem(STORAGE_KEYS.bestScore, String(score));
-            return currentBest === null ? t("firstClear") : t("bestSaved");
+            return currentBest === null ? "firstClear" : "bestSaved";
           } catch {}
         }
-        return t("noBestUpdate");
+        return "noBestUpdate";
       }
 
       function renderResult(result) {
         if (result.retired) {
           el.resultTitle.textContent = t("line", t("result"), t("retire"));
           el.finalScoreText.textContent = t("retire");
-          el.bestNoticeText.textContent = t("retireInfo");
+          result.bestNoticeKey = "retireInfo";
+          el.bestNoticeText.textContent = t(result.bestNoticeKey);
           el.reachedRow.classList.remove("hidden");
           el.rankingBox.classList.add("hidden");
           el.resultNameText.textContent = "";
           setSubmitScoreButton({ visible: false });
         } else {
-          const notice = updateBestForClear(result.score);
+          result.bestNoticeKey = updateBestForClear(result.score);
           el.resultTitle.textContent = t("line", t("result"), t("clear"));
           el.finalScoreText.textContent = `${result.score}${t("unit")}`;
-          el.bestNoticeText.textContent = notice;
+          el.bestNoticeText.textContent = t(result.bestNoticeKey);
           el.reachedRow.classList.add("hidden");
           el.rankingBox.classList.remove("hidden");
           el.resultNameText.textContent = result.submitName;
@@ -1432,6 +1444,10 @@
               : t("config");
         }
 
+        renderResultMetrics(result);
+      }
+
+      function renderResultMetrics(result) {
         renderFailureMessage(result);
         el.correctCountResult.textContent = t("qCount", result.correctCount);
         el.wrongCountResult.textContent = t("count", result.wrongCount);
@@ -1648,6 +1664,179 @@
         return [...lines, GAME_URL].join("\n");
       }
 
+      const resultSaveLabels = Object.freeze({
+        ja:"結果画像を保存",en:"Save result image",es:"Guardar imagen", "pt-BR":"Salvar imagem",
+        "zh-Hans":"保存结果图片", "zh-Hant":"儲存結果圖片",fr:"Enregistrer l’image",de:"Ergebnisbild speichern",
+        ko:"결과 이미지 저장",ru:"Сохранить изображение",it:"Salva immagine",id:"Simpan gambar hasil",
+        tr:"Sonuç görselini kaydet",vi:"Lưu ảnh kết quả",th:"บันทึกภาพผลการเล่น"
+      });
+      const saveResultImageLink = document.getElementById("saveResultImageLink");
+      let resultImageUrl = "";
+      let resultImageFile = null;
+      let resultShareToken = 0;
+      let resultSharePending = false;
+      let resultImageLocale = "";
+
+      function clearResultImage() {
+        ++resultShareToken;
+        resultSharePending = false;
+        if (resultImageUrl) URL.revokeObjectURL(resultImageUrl);
+        resultImageUrl = "";
+        resultImageFile = null;
+        resultImageLocale = "";
+        saveResultImageLink.hidden = true;
+        saveResultImageLink.removeAttribute("href");
+      }
+
+      function makeResultImage(result) {
+        const canvas = document.createElement("canvas");
+        canvas.width = 1000;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return null;
+        const font = getComputedStyle(document.body).fontFamily;
+        const configure = (size, weight) => {ctx.font = weight + " " + size + "px " + font;};
+        const write = (text, x, y, size, weight, ink, align = "left", width = 850) => {
+          configure(size, weight);
+          ctx.textAlign = align;
+          ctx.fillStyle = ink;
+          ctx.fillText(text, x, y, width);
+        };
+        const wrap = (text, size, weight, max) => {
+          configure(size, weight);
+          const parts = typeof Intl.Segmenter === "function"
+            ? Array.from(new Intl.Segmenter(locale,{granularity:"grapheme"}).segment(text), p => p.segment)
+            : Array.from(text);
+          const lines = [];
+          let current = "";
+          let lastSpace = -1;
+          for (const token of parts) {
+            if (current && ctx.measureText(current + token).width > max) {
+              if (lastSpace > 0) {
+                lines.push(current.slice(0,lastSpace).trimEnd());
+                current = current.slice(lastSpace + 1) + token;
+              } else {
+                lines.push(current.trimEnd());
+                current = token.trimStart();
+              }
+              lastSpace = current.lastIndexOf(" ");
+            } else {
+              if (token === " ") lastSpace = current.length;
+              current += token;
+            }
+          }
+          if (current.trim()) lines.push(current.trimEnd());
+          return lines;
+        };
+        const rect = (x,y,w,h,r,fill,stroke) => {
+          ctx.beginPath();ctx.moveTo(x+r,y);
+          ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);
+          ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);
+          ctx.closePath();ctx.fillStyle=fill;ctx.fill();
+          if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=2;ctx.stroke();}
+        };
+        const centered = (text,y,size,weight,color,max) => write(text,500,y,size,weight,color,"center",max);
+        const rows = [
+          [t("correct"),t("qCount",result.correctCount)],
+          [t("incorrect"),t("count",result.wrongCount)],
+          [t("timeout"),t("qCount",result.timeoutCount)],
+          [t("penaltyTotal"),String(result.timePenaltyTotal)+t("unit")]
+        ];
+        if (result.retired) rows.push([t("reached"),t("fraction",result.reachedQuestion,result.totalQuestions)]);
+        const status = t("line",t("result"),t(result.retired ? "retire" : "clear"));
+        const notice = wrap(t(result.bestNoticeKey),31,720,780);
+        const failure = getFailureMessage(totalFailedAttempts(result));
+        const comment = failure ? wrap(failure,37,850,780) : [];
+        const retiredScore = result.retired ? [t("exitScore"),String(result.score)+t("unit")] : [];
+        const panelTop = 469 + (retiredScore.length ? 65 : 0) + notice.length*39;
+        const panelHeight = 38+rows.length*72;
+        const commentHeight = comment.length ? 87+comment.length*46 : 0;
+        canvas.height = panelTop+panelHeight+commentHeight+105;
+        const gradient = ctx.createLinearGradient(0,0,960,canvas.height);
+        gradient.addColorStop(0,"#ffe7a1");gradient.addColorStop(.58,"#fff7d6");gradient.addColorStop(1,"#e0f2fe");
+        ctx.fillStyle=gradient;ctx.fillRect(0,0,1000,canvas.height);
+        rect(30,32,940,canvas.height-64,38,"#fff","#eadbba");
+        for (const [i,symbol] of ["＋","−","＝"].entries()) {
+          const x=374+i*86;
+          rect(x,76,78,65,17,i===1?"#e0f2fe":"#fff7d6",i===1?"#7dd3fc":"#f7cf78");
+          write(symbol,x+39,122,43,850,i===1?"#075985":"#b45309","center",66);
+        }
+        centered(GAME_TITLE,213,58,950,"#1f2937",854);
+        centered(t("tagline"),267,32,760,"#6b7280",818);
+        rect(110,305,780,57,16,result.retired?"#fff7d6":"#e0f2fe");
+        centered(status,346,32,900,result.retired?"#92400e":"#075985",738);
+        centered(result.retired?t("retire"):String(result.score)+t("unit"),434,86,950,"#b45309",814);
+        if (retiredScore.length) {
+          centered(retiredScore.join("   "),498,34,850,"#92400e",794);
+        }
+        notice.forEach((line,i)=>centered(line,478+(retiredScore.length?65:0)+i*39,31,720,"#4b5563",780));
+        rect(75,panelTop,850,panelHeight,25,"#fffbeb","#eadbba");
+        rows.forEach(([label,value],i)=>{
+          const y=panelTop+63+i*72;
+          write(label,107,y,34,770,"#6b7280","left",470);
+          write(value,893,y,37,900,"#1f2937","right",309);
+          if(i!==rows.length-1){ctx.fillStyle="#e8dfca";ctx.fillRect(109,y+21,782,2);}
+        });
+        if(comment.length){
+          const top=panelTop+panelHeight+23;
+          rect(75,top,850,commentHeight-23,23,"#fff7d6","#f7cf78");
+          write(t("comment"),107,top+41,25,750,"#92400e","left",780);
+          comment.forEach((line,i)=>write(line,107,top+90+i*46,37,850,"#b45309","left",780));
+        }
+        return canvas;
+      }
+
+      function prepareResultImage() {
+        clearResultImage();
+        saveResultImageLink.textContent = resultSaveLabels[locale];
+        const result = lastResult;
+        if (!result || !screens.result.classList.contains("active")) return;
+        const token = resultShareToken;
+        const imageLocale = locale;
+        try {
+          makeResultImage(result)?.toBlob(blob => {
+            if (!blob || token !== resultShareToken || result !== lastResult) return;
+            resultImageUrl = URL.createObjectURL(blob);
+            try { resultImageFile = new File([blob],"kodomodemo-result.png",{type:"image/png"}); } catch {}
+            resultImageLocale = imageLocale;
+            saveResultImageLink.href = resultImageUrl;
+            saveResultImageLink.hidden = false;
+          },"image/png");
+        } catch {}
+      }
+
+      async function shareResultImage() {
+        if (resultSharePending || !lastResult || !screens.result.classList.contains("active")) return;
+        const result = lastResult;
+        const token = resultShareToken;
+        const text = getResultShareText();
+        const isCurrent = () => lastResult === result && token === resultShareToken && screens.result.classList.contains("active");
+        const fallback = () => {
+          if (!isCurrent()) return;
+          if (resultImageUrl && resultImageLocale === locale) saveResultImageLink.click();
+          shareText(text);
+        };
+        let file;
+        let native = false;
+        try {
+          if (resultImageUrl && resultImageLocale === locale) {
+            // Keep a synchronous File for navigator.share so the tap is still active.
+            file = resultImageFile;
+          }
+          const payload = {files:[file],text:text.slice(0,-GAME_URL.length).trimEnd(),url:GAME_URL};
+          native = !!file && typeof navigator.share === "function" && navigator.canShare?.(payload) === true;
+          if (native) {
+            resultSharePending = true;
+            await navigator.share(payload);
+            return;
+          }
+        } catch (error) {
+          if (error?.name === "AbortError") return;
+        } finally {
+          if (native && isCurrent()) resultSharePending = false;
+        }
+        fallback();
+      }
+
       function shareText(text) {
         const intent = new URL("https://x.com/intent/tweet");
         intent.searchParams.set("text", text);
@@ -1738,6 +1927,7 @@
       }
 
       function goHome() {
+        clearResultImage();
         clearScheduledTasks();
         stopTimer();
         state = createInitialState();
@@ -1760,7 +1950,7 @@
         el.labButtonHome.addEventListener("click", openLab);
         el.retireButton.addEventListener("click", retireGame);
         el.backspaceButton.addEventListener("click", handleBackspace);
-        el.shareResultButton.addEventListener("click", () => shareText(getResultShareText()));
+        el.shareResultButton.addEventListener("click", shareResultImage);
         el.retryResultRanking.addEventListener("click", () => void loadResultRanking(lastResult));
         el.retryButton.addEventListener("click", startNewGame);
         el.endButton.addEventListener("click", goHome);
