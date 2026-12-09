@@ -74,3 +74,21 @@ test('reopening does not recreate a saved start transferred while a different ta
  assert.equal(sent,0);
  assert.equal(f.rows.has(prefix+a),false);
 });
+
+test('a new start added while one handoff is in flight is not lost from the next drain',async()=>{
+ let release, entered;
+ const gate=new Promise(r=>release=r),ready=new Promise(r=>entered=r),calls=[];
+ const f=fixture(async(_slug,p)=>{
+  calls.push([p.id,p.startedAt]);
+  if(p.id===a){entered();await gate;return false;}
+  return true;
+ },[[prefix+a,raw(0)]]);
+ await ready;
+ f.move(2000);
+ f.handoff.record(b);
+ release();
+ await f.handoff.flush();
+ assert.deepEqual(calls,[[a,at],[b,at+2000]]);
+ assert.equal(f.rows.get(prefix+a),raw(0));
+ assert.equal(f.rows.has(prefix+b),false);
+});
