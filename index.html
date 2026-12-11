@@ -1183,8 +1183,8 @@
       function createPlayStartHandoffForGame(win) {
         const START_COUNT_SLUG = "kodomo_demo_tokechau";
         const keyPrefix = "kodomo_demo_tokechau:play-start-handoff:v1:";
-        const sharedURL = "https://chameleonjp-lab.github.io/chameleonjp_lab/play-start.js";
-        const official = "https://chameleonjp-lab.github.io/kodomodemo_toketyau/";
+        const sharedURL = (globalThis.location?.origin === "https://chameleonjp.com" ? "https://chameleonjp.com/chameleonjp_lab/play-start.js" : "https://chameleonjp-lab.github.io/chameleonjp_lab/play-start.js");
+        const officialPath = "/kodomodemo_toketyau/";
         const pattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
         
         // This database contains only fixed start UUIDs/timestamps. No ranking data.
@@ -1256,7 +1256,7 @@
         }
 
         function createKodomoStartHandoff(win, {
-          enabled = win.location.origin + win.location.pathname.replace(/index\.html$/, "") === official,
+          enabled = (win.location.origin === "https://chameleonjp-lab.github.io" || win.location.origin === "https://chameleonjp.com") && win.location.pathname.replace(/index\.html$/, "") === officialPath,
           now = Date.now,
           load = attempt => import(/* @vite-ignore */ sharedURL + "?handoff=kodomo_demo_tokechau-v1-" + attempt),
         } = {}) {
@@ -2399,5 +2399,12 @@
       init();
     })();
   </script>
+<script>
+if (globalThis.location?.origin === "https://chameleonjp.com") {
+  for (const link of document.querySelectorAll('a[href^="https://chameleonjp-lab.github.io/chameleonjp_lab/ranking.html"]')) {
+    link.href = location.origin + link.pathname + link.search + link.hash;
+  }
+}
+</script>
 </body>
 </html>
