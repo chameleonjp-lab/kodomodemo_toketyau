@@ -52,6 +52,9 @@ try {
  },{first,t});
  await left.waitForFunction(()=>typeof allowMove==='function');
  await right.evaluate(({first,t})=>localStorage.setItem(first,JSON.stringify({startedAt:t+50,legacyAttempted:false})),{first,t});
+ // Start the competing write in another page, then require the receiving
+ // page to observe it before releasing the delayed acknowledgement.
+ await left.waitForFunction(({first,t})=>JSON.parse(localStorage.getItem(first)??'null')?.startedAt===t+50,{first,t});
  await left.evaluate(async()=>{allowMove();await pending.flush();});
  assert.deepEqual(await right.evaluate(first=>JSON.parse(localStorage.getItem(first)),first),{startedAt:t+50,legacyAttempted:false});
  console.log(engine+': a deferred start does not block a later JST-day start; a newer local value is never deleted.');
