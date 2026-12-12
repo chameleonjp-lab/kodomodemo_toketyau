@@ -1264,6 +1264,8 @@
           const memory = new Map();
           const createdHere = new Set();
           const observedOnDisk = new Set();
+          const volatileReceipts=new Set();
+          let storageTimer, storageDelay=1000;
           const backup = createBackup(win), backed = new Map(), writing = new Map(), conflicts = new Set();
           let restoring;
           let scanRetryAt = 0, scanFailures = 0, scanArmedFor = 0;
@@ -1317,9 +1319,62 @@
           function saveBackup(id, receipt) {
             if (!backup || backed.has(id) || writing.has(id)) return;
             const key = keyPrefix+id, raw=JSON.stringify(receipt);
-            const task=backup.put(key,raw).then(()=>backed.set(id,raw))
-              .catch(()=>report("start_backup_write_failed")).finally(()=>writing.delete(id));
+            const task=backup.put(key,raw).then(()=>{
+              backed.set(id,raw);
+              volatileReceipts.delete(id);
+            }).catch(()=>report("start_backup_write_failed")).finally(()=>{
+              writing.delete(id);
+              armStorageRecovery();
+            });
             writing.set(id,task);
+          }
+          function armStorageRecovery() {
+            if (!volatileReceipts.size) {
+              if (storageTimer !== undefined) win.clearTimeout(storageTimer);
+              storageTimer=undefined;
+              storageDelay=1000;
+            } else if (storageTimer === undefined && [...volatileReceipts].some(id=>!writing.has(id))) {
+              storageTimer=win.setTimeout(()=>{
+                storageTimer=undefined;
+                storageDelay=Math.min(60_000,storageDelay*2);
+                void flush();
+              }, storageDelay);
+            }
+          }
+          function restoreVolatileReceipts(allowBackup=true) {
+            for (const id of volatileReceipts) {
+              const receipt=memory.get(id);
+              if (!receipt || conflicts.has(id)) {
+                volatileReceipts.delete(id);
+                continue;
+              }
+              if (observedOnDisk.has(id) || backed.has(id)) { volatileReceipts.delete(id); continue; }
+              if (writing.has(id) && allowBackup) continue;
+              try {
+                const raw=win.localStorage.getItem(keyPrefix+id);
+                let prior;
+                try { prior=readReceipt(raw); }
+                catch {
+                  conflicts.add(id);
+                  report("invalid_start_retained");
+                  volatileReceipts.delete(id);
+                  continue;
+                }
+                if (prior && prior.startedAt!==receipt.startedAt) {
+                  conflicts.add(id);
+                  report("start_backup_identity_conflict");
+                  volatileReceipts.delete(id);
+                  continue;
+                }
+                if (prior) remember(id,prior);
+                if (prior || persist(id,receipt)) {
+                  volatileReceipts.delete(id);
+                  continue;
+                }
+              } catch { /* The backup may be available even when LocalStorage is not. */ }
+              if(allowBackup)saveBackup(id,receipt);
+            }
+            armStorageRecovery();
           }
           function restoreBackup() {
             if (!backup) return Promise.resolve();
@@ -1380,7 +1435,11 @@
               const receipt = {startedAt:now(), legacyAttempted:false};
               createdHere.add(id);
               memory.set(id,receipt);
-              if(!persist(id,receipt))saveBackup(id,receipt);
+              if(!persist(id,receipt)){
+                volatileReceipts.add(id);
+                saveBackup(id,receipt);
+                armStorageRecovery();
+              }
             }
             void flush();
           }
@@ -1433,6 +1492,7 @@
             },Math.max(1000,scanRetryAt-now()));
           }
           function flush() {
+            if (!task) restoreVolatileReceipts();
             if(task)return flushRecovered();
             if(now()<scanRetryAt){armScan();return;}
             if(scanArmedFor){win.clearTimeout(timer);scanArmedFor=0;}
@@ -1522,6 +1582,8 @@
                   memory.delete(id);
                   createdHere.delete(id);
                   observedOnDisk.delete(id);
+                  volatileReceipts.delete(id);
+                  armStorageRecovery();
                 };
                 try {
                   if (win.navigator.locks?.request)
@@ -1557,7 +1619,11 @@
           }
           win.addEventListener("online", flush);
           win.addEventListener("pageshow", flush);
-          win.addEventListener("pagehide", flush);
+          win.addEventListener("pagehide", () => {
+            // A synchronous write may finish even if the page freezes immediately.
+            restoreVolatileReceipts(false);
+            void flush();
+          });
           void flush();
           return {record, flush};
         }
