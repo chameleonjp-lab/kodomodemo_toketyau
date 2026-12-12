@@ -184,5 +184,51 @@ try {
  assert.deepEqual(await saved(sibling),[{startedAt:t,legacyAttempted:false}]);
  assert.deepEqual(await sibling.evaluate(key=>JSON.parse(localStorage.getItem(key)),key),{startedAt:t+3000,legacyAttempted:false});
  await compound.close();
+
+ const localRecovery=await browser.newContext({serviceWorkers:'block'});
+ await localRecovery.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():r.abort());
+ try {
+  for(const side of ['local','backup']){
+   const tab=await localRecovery.newPage();await tab.goto(origin);
+   const id=side==='local'?'d1745cb4-9e7d-4574-a22f-35ad0645cd11':'77ce6fc8-fc2a-4f5e-a803-037c7547d5ff';
+   await tab.evaluate(async ({id,t})=>{
+    let localReady=false, idbReady=false, counter=0, now=t;
+    const timers=new Map();
+    const storage={get length(){return localStorage.length;},key:i=>localStorage.key(i),
+      getItem:k=>localStorage.getItem(k),setItem(k,v){if(!localReady)throw Error('fixture denies local storage');localStorage.setItem(k,v);}};
+    const c=make(()=>{window.unexpectedSend++;return true;},{host:{
+      localStorage:storage,IDBKeyRange,navigator:{onLine:false},
+      setTimeout(fn,ms){timers.set(++counter,{fn,ms});return counter;},clearTimeout(id){timers.delete(id);},
+    },readIndexedDB:()=>{if(!idbReady)throw Error('fixture denies IndexedDB');return indexedDB;},clock:{now:()=>now}});
+    window.unexpectedSend=0;
+    c.record(id);await c.flush();
+    window.localRecoveryTick=side=>{
+     localReady=side==='local';idbReady=side==='backup';now+=30000;
+     const queued=[...timers];
+     if(queued.length!==1||queued[0][1].ms!==1000)throw Error('expected one local timer');
+     timers.delete(queued[0][0]);queued[0][1].fn();
+    };
+   },{id,t});
+   await tab.evaluate(side=>window.localRecoveryTick(side),side);
+   const read=async ({id,side})=>{
+    const key='kodomo_demo_tokechau:play-start-handoff:v1:'+id;
+    if(side==='local')return JSON.parse(localStorage.getItem(key));
+    const req=indexedDB.open('kodomo_demo_tokechau:pre-client-start-backup:v1');
+    const db=await new Promise((r,j)=>{req.onsuccess=()=>r(req.result);req.onerror=()=>j(req.error);});
+    try {
+     if(!db.objectStoreNames.contains('receipts'))return null;
+     const query=db.transaction('receipts').objectStore('receipts').get(key);
+     const raw=await new Promise((r,j)=>{query.onsuccess=()=>r(query.result);query.onerror=()=>j(query.error);});
+     return typeof raw==='string'?JSON.parse(raw):null;
+    } finally{db.close();}
+   };
+   await tab.waitForFunction(read,{id,side},{timeout:5000,polling:50});
+   assert.equal(await tab.evaluate(()=>window.unexpectedSend),0);
+   await tab.close();
+   const reopened=await localRecovery.newPage();await reopened.goto(origin);
+   assert.deepEqual(await reopened.evaluate(read,{id,side}),{startedAt:t,legacyAttempted:false});
+   await reopened.close();
+  }
+ } finally{await localRecovery.close();}
  console.log(engine+': a failed module import and denied LocalStorage preserve an exact IndexedDB-only start across close, reopen and two concurrent tabs.');
 }finally{await browser?.close();server.close();}
