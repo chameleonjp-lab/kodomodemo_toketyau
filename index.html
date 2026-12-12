@@ -793,7 +793,7 @@
       const GAME_TITLE = "子供デモ解けちゃう";
       const GAME_SLUG = "kodomo_demo_tokechau";
       const GAME_URL = "https://chameleonjp-lab.github.io/kodomodemo_toketyau/";
-      const LAB_URL = "https://chameleonjp.codeberg.page/chameleonjp_lab/";
+      const LAB_URL = (globalThis.location?.origin === "https://chameleonjp.com" ? "https://chameleonjp.com/chameleonjp_lab/" : "https://chameleonjp-lab.github.io/chameleonjp_lab/");
       const APP_VERSION = "kodomo_demo_tokechau_v1";
       const TOTAL_QUESTIONS = 10;
       const QUESTION_LIMIT_MS = 10000;
