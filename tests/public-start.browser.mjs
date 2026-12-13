@@ -15,6 +15,7 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}
 const browser=await chromium.launch({...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:['--no-sandbox']});
 try {
  const context=await browser.newContext({viewport:{width:402,height:700},locale:'ja-JP',serviceWorkers:'block'});
+ await context.routeWebSocket(/.*/,socket=>socket.close());
  await context.route('**/*',async route=>{
    const url=new URL(route.request().url());
    if(url.origin!==official || route.request().method()!=='GET')return route.abort();
@@ -77,4 +78,41 @@ try {
  await page.clock.runFor(500);
  assert.equal((await received()).length,2);
  console.log('Packaged Chromium: home/countdown/reload 0, first playable question 1, question 2 and retirement unchanged, replay +1 with new UUID; receiver mocked.');
+ // Reuse the same packaged game with real layout. Text enlargement is not iPhone pinch zoom.
+ for(const [width,height,font] of [[320,568,100],[568,200,150]]){
+   await page.setViewportSize({width,height});
+   await page.reload();
+   await page.evaluate(n=>document.documentElement.style.fontSize=n+'%',font);
+   const block=await page.addStyleTag({content:'#keypad button:last-child { visibility:hidden !important }'});
+   await page.locator('#startButton').click();
+   await page.clock.runFor(15500);
+   assert.equal((await received()).length,0,'one inaccessible digit must hold Q1');
+   assert.equal(await page.locator('#equationText').textContent(),'…');
+   assert.equal(await page.locator('#keypad button[aria-disabled="true"]').count(),10);
+   await block.evaluate(n=>n.remove());
+   await page.clock.runFor(700);
+   await page.waitForFunction(()=>window.fixtureReceipts?.length===1);
+   const geometry=await page.evaluate(()=>{
+     const equation=document.querySelector('#equationText');
+     const box=equation.getBoundingClientRect();
+     return {span:document.querySelector('#keypad').getBoundingClientRect().bottom-box.top,
+       readable:document.elementFromPoint(box.left+box.width/2,box.top+box.height/2)===equation};
+   });
+   if(height===200)assert.ok(geometry.span>height,'the short viewport must actually need scrolling');
+   assert.ok(geometry.readable,'the question must remain visible after probing the controls');
+   const scrollAllowed=await page.evaluate(()=>{
+     const e=new Event('touchmove',{bubbles:true,cancelable:true});
+     Object.defineProperty(e,'touches',{value:[{}]});
+     return document.querySelector('#keypad').dispatchEvent(e);
+   });
+   if(height===200)assert.ok(scrollAllowed,'the game must not cancel one-finger scrolling');
+   const match=/^(\d+)\s*([+-])\s*(\d+)$/.exec((await page.locator('#equationText').textContent()).trim());
+   assert.ok(match);
+   const result=Number(match[1])+(match[2]==='+'?1:-1)*Number(match[3]);
+   for(const digit of String(result))await page.locator('#keypad').getByText(digit,{exact:true}).click();
+   await page.clock.runFor(800);
+   assert.match(await page.locator('#questionCountText').textContent(),/2\s*\/\s*10/);
+   assert.equal((await received()).length,1);
+   console.log({width,height,font,geometry});
+ }
 } finally { await browser.close(); }

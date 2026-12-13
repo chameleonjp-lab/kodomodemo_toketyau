@@ -1118,10 +1118,17 @@
       }
 
       let countdownWait = null;
+      let firstQuestion = null;
       let pageAway = false;
 
       // Only the pre-question countdown pauses. Once Q1 opens, scoring time is unchanged.
       function pauseCountdown() {
+        if (firstQuestion?.ticket) {
+          const ticket = firstQuestion.ticket;
+          if (ticket.delay != null) clearTimeout(ticket.delay);
+          else cancelAnimationFrame(ticket.id);
+          firstQuestion.ticket = null;
+        }
         const wait = countdownWait;
         if (!wait || wait.timer === null) return;
         clearTimeout(wait.timer);
@@ -1130,6 +1137,7 @@
       }
 
       function resumeCountdown() {
+        if (firstQuestion) { requestFirstQuestion(); return; }
         const wait = countdownWait;
         if (!wait || wait.timer !== null || pageAway || document.hidden) return;
         wait.deadline = performance.now() + wait.remaining;
@@ -1155,6 +1163,7 @@
 
       function clearScheduledTasks() {
         pauseCountdown();
+        firstQuestion = null;
         countdownWait = null;
         scheduledTimeoutIds.forEach((timeoutId) => clearTimeout(timeoutId));
         scheduledTimeoutIds.clear();
@@ -1194,6 +1203,10 @@
           const button = document.createElement("button");
           button.type = "button";
           button.className = "digit-button";
+          if (inputLocked) {
+            button.setAttribute("aria-disabled", "true");
+            button.tabIndex = -1;
+          }
           button.textContent = digit;
           button.setAttribute("aria-label", t("digit", digit));
           button.addEventListener("click", () => handleDigit(digit));
@@ -1684,14 +1697,76 @@
         }
         state.currentInput = "";
         clearFeedback();
-        setInputLocked(false);
+        setInputLocked(firstPlayableQuestion);
         updateHud();
-        el.equationText.textContent = state.currentQuestion.expression;
+        el.equationText.textContent = firstPlayableQuestion ? "…" : state.currentQuestion.expression;
         renderInput();
         renderKeypad();
-        startTimer();
-        state.hasQuestionStarted = true;
-        if (firstPlayableQuestion) playStartHandoff.record();
+        if (firstPlayableQuestion) {
+          firstQuestion = {run:state, ticket:null};
+          requestFirstQuestion();
+        } else startTimer();
+      }
+
+      function reachableQuestionPart(node) {
+        const style = getComputedStyle(node);
+        if (style.visibility !== "visible" || Number(style.opacity) === 0 || node.disabled) return false;
+        const viewport = window.visualViewport;
+        function inView() {
+          const box = node.getBoundingClientRect();
+          const x = box.left + box.width / 2, y = box.top + box.height / 2;
+          const left = viewport?.offsetLeft ?? 0, top = viewport?.offsetTop ?? 0;
+          if (!(box.width > 0 && box.height > 0)) return false;
+          if (x < left || y < top ||
+              x >= left + (viewport?.width ?? innerWidth) || y >= top + (viewport?.height ?? innerHeight)) return null;
+          return node.contains(document.elementFromPoint(x, y));
+        }
+        const hit = inView();
+        if (hit !== null) return hit;
+        // Short viewports need not fit all ten digits and the equation at once.
+        node.scrollIntoView({block:"nearest", inline:"nearest", behavior:"instant"});
+        return inView() === true;
+      }
+
+      function requestFirstQuestion(retry = false) {
+        const pending = firstQuestion;
+        if (!pending || pending.ticket || document.hidden || pageAway) return;
+        const ticket = pending.ticket = {};
+        const current = () => firstQuestion === pending && pending.ticket === ticket &&
+          pending.run === state && !state.retired && !state.finished && !state.hasQuestionStarted;
+        if (retry) {
+          ticket.delay = setTimeout(() => {
+            if (!current()) return;
+            pending.ticket = null;
+            requestFirstQuestion();
+          }, 400);
+          return;
+        }
+        ticket.id = requestAnimationFrame(() => {
+          if (!current()) return;
+          pending.ticket = null;
+          if (document.hidden || pageAway) return;
+          const keys = [...el.keypad.querySelectorAll("button")];
+          // Probe each key, then leave the actual expression in view before starting time.
+          const ready = () => keys.length === 10 && keys.every(reachableQuestionPart) &&
+            reachableQuestionPart(el.equationText);
+          if (!ready()) { requestFirstQuestion(true); return; }
+          el.equationText.textContent = state.currentQuestion.expression;
+          if (!ready()) {
+            el.equationText.textContent = "…";
+            requestFirstQuestion(true);
+            return;
+          }
+          firstQuestion = null;
+          for (const key of keys) {
+            key.removeAttribute("aria-disabled");
+            key.tabIndex = 0;
+          }
+          setInputLocked(false);
+          startTimer();
+          state.hasQuestionStarted = true;
+          playStartHandoff.record();
+        });
       }
 
       function startNewGame() {
@@ -2463,7 +2538,10 @@
             event.preventDefault();
             return;
           }
+          // Let users scroll to the digit rows on short or magnified screens.
           if (document.body.classList.contains("game-mode") && !event.target.closest("input, textarea")) {
+            const viewport = window.visualViewport;
+            if ((viewport?.scale ?? 1) > 1 || document.documentElement.scrollHeight > (viewport?.height ?? innerHeight)) return;
             event.preventDefault();
           }
         }, { passive: false });
