@@ -1117,7 +1117,45 @@
         return timeoutId;
       }
 
+      let countdownWait = null;
+      let pageAway = false;
+
+      // Only the pre-question countdown pauses. Once Q1 opens, scoring time is unchanged.
+      function pauseCountdown() {
+        const wait = countdownWait;
+        if (!wait || wait.timer === null) return;
+        clearTimeout(wait.timer);
+        wait.timer = null;
+        wait.remaining = Math.max(0, wait.deadline - performance.now());
+      }
+
+      function resumeCountdown() {
+        const wait = countdownWait;
+        if (!wait || wait.timer !== null || pageAway || document.hidden) return;
+        wait.deadline = performance.now() + wait.remaining;
+        const ticket = ++wait.ticket;
+        wait.timer = setTimeout(() => {
+          if (countdownWait !== wait || wait.timer === null || wait.ticket !== ticket) return;
+          wait.timer = null;
+          wait.remaining = 0;
+          if (pageAway || document.hidden) return;
+          countdownWait = null;
+          wait.callback();
+        }, wait.remaining);
+      }
+
+      function scheduleCountdown(callback, remaining) {
+        countdownWait = { callback, remaining, timer: null, ticket: 0 };
+        resumeCountdown();
+      }
+
+      document.addEventListener("visibilitychange", () => document.hidden ? pauseCountdown() : resumeCountdown());
+      window.addEventListener("pagehide", () => { pageAway = true; pauseCountdown(); });
+      window.addEventListener("pageshow", () => { pageAway = false; resumeCountdown(); });
+
       function clearScheduledTasks() {
+        pauseCountdown();
+        countdownWait = null;
         scheduledTimeoutIds.forEach((timeoutId) => clearTimeout(timeoutId));
         scheduledTimeoutIds.clear();
         el.countdown.classList.remove("show");
@@ -1692,18 +1730,18 @@
           if (index < steps.length) {
             el.countdownNumber.classList.remove("is-start");
             el.countdownNumber.textContent = steps[index];
-            scheduleTask(tick, 1000);
+            scheduleCountdown(tick, 1000);
             return;
           }
           el.countdownNumber.classList.add("is-start");
           el.countdownNumber.textContent = t("go");
-          scheduleTask(() => {
+          scheduleCountdown(() => {
             el.countdown.classList.remove("show");
             el.countdownNumber.classList.remove("is-start");
             onDone();
           }, 350);
         };
-        scheduleTask(tick, 1000);
+        scheduleCountdown(tick, 1000);
       }
 
       function handleDigit(digit) {

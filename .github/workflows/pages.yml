@@ -19,7 +19,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Check independent play-start handoffs
-        run: node --test tests/play-start-handoff-isolation.test.mjs
+        run: node --test tests/play-start-handoff-isolation.test.mjs tests/first-question.test.mjs
       - name: Exercise recovery in isolated Chromium
         shell: bash
         run: |
