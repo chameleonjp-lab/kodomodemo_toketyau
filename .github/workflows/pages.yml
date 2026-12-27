@@ -37,7 +37,9 @@ jobs:
           set -euo pipefail
           site="$(mktemp -d "$RUNNER_TEMP/game-pages.XXXXXX")"
           for file in index.html social-card-v1.jpg; do
-            test -f "$file" && test -s "$file" && test ! -L "$file"
+            test -f "$file"
+            test -s "$file"
+            test ! -L "$file"
             install -m 0644 -- "$file" "$site/$file"
             cmp -- "$file" "$site/$file"
           done
